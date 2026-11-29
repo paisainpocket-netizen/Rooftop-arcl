@@ -44,6 +44,19 @@ const STORAGE_KEY_SAVED_MATCHES = 'arcl_saved_matches_v2';
 const STORAGE_KEY_TEAMS = 'arcl_teams_v2';
 const STORAGE_KEY_PLAYERS = 'arcl_players_v2';
 const STORAGE_KEY_TOURNAMENTS = 'arcl_tournaments_v2';
+
+// Phone memory (localStorage) is only ~5 MB. If we fill it, Firestore itself
+// cannot save its pending score updates. So every local copy is size-capped:
+// too big (or no space) -> the copy is dropped; the cloud copy is the real one.
+const safeSaveLocal = (key: string, value: unknown, maxChars: number) => {
+  try {
+    const json = JSON.stringify(value);
+    if (json.length > maxChars) { localStorage.removeItem(key); return; }
+    localStorage.setItem(key, json);
+  } catch {
+    try { localStorage.removeItem(key); } catch {}
+  }
+};
 const STORAGE_KEY_THEME = 'arcl_theme_mode';
 const STORAGE_KEY_LOGGED_USER = 'arcl_logged_player_id';
 
@@ -616,32 +629,32 @@ export default function App() {
   useEffect(() => {
     try {
       if (currentMatch) {
-        localStorage.setItem(STORAGE_KEY_MATCH, JSON.stringify(currentMatch));
+        safeSaveLocal(STORAGE_KEY_MATCH, currentMatch, 600000);
       }
     } catch {}
   }, [currentMatch]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_SAVED_MATCHES, JSON.stringify(savedMatches));
+      safeSaveLocal(STORAGE_KEY_SAVED_MATCHES, savedMatches, 1000000);
     } catch {}
   }, [savedMatches]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(teams));
+      safeSaveLocal(STORAGE_KEY_TEAMS, teams, 500000);
     } catch {}
   }, [teams]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_PLAYERS, JSON.stringify(players));
+      safeSaveLocal(STORAGE_KEY_PLAYERS, players, 600000);
     } catch {}
   }, [players]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_TOURNAMENTS, JSON.stringify(tournaments));
+      safeSaveLocal(STORAGE_KEY_TOURNAMENTS, tournaments, 200000);
     } catch {}
   }, [tournaments]);
 
