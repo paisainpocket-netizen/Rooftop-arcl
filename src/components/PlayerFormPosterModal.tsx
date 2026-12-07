@@ -20,6 +20,8 @@ interface PlayerFormPosterModalProps {
   onClose: () => void;
   player: Player;
   teamName?: string;
+  // e.g. 'Test'; shown on the poster when the form is for one format only
+  formatLabel?: string;
   bat: FormBat[];
   bowl: FormBowl[];
 }
@@ -66,7 +68,8 @@ function drawPoster(
   teamName: string | undefined,
   bat: FormBat[],
   bowl: FormBowl[],
-  img: HTMLImageElement | null
+  img: HTMLImageElement | null,
+  formatLabel?: string
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -137,7 +140,7 @@ function drawPoster(
   x.fillStyle = 'rgba(251,191,36,.7)';
   x.fillRect(70, 70, 150, 3);
   x.fillRect(W - 220, 70, 150, 3);
-  T('ARCL AMRITSAR', 540, 80, `700 22px ${F}`, '#fbbf24');
+  T(formatLabel ? `ARCL AMRITSAR  ·  ${formatLabel.toUpperCase()}` : 'ARCL AMRITSAR', 540, 80, `700 22px ${F}`, '#fbbf24');
   T('RECENT FORM', 540, 168, `italic 900 92px ${F}`, '#fff');
 
   avatar(540, 330, 96);
@@ -261,6 +264,7 @@ export const PlayerFormPosterModal: React.FC<PlayerFormPosterModalProps> = ({
   onClose,
   player,
   teamName,
+  formatLabel,
   bat,
   bowl,
 }) => {
@@ -292,11 +296,11 @@ export const PlayerFormPosterModal: React.FC<PlayerFormPosterModalProps> = ({
   const dataUrl = useMemo(() => {
     if (!isOpen || !ready) return '';
     try {
-      return drawPoster(player, teamName, bat, bowl, img).toDataURL('image/png');
+      return drawPoster(player, teamName, bat, bowl, img, formatLabel).toDataURL('image/png');
     } catch (e) {
       return '';
     }
-  }, [isOpen, ready, img, player, teamName, bat, bowl]);
+  }, [isOpen, ready, img, player, teamName, formatLabel, bat, bowl]);
 
   if (!isOpen) return null;
 
