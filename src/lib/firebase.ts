@@ -9,7 +9,7 @@ import {
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
-  persistentMultipleTabManager,
+  persistentSingleTabManager,
   collection,
   doc,
   setDoc,
@@ -46,7 +46,14 @@ const firebaseConfig = {
 // Initialize Firebase App instance
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Firestore with MULTI-TAB persistent local cache. The old
+// Initialize Firestore with a SINGLE-TAB persistent local cache (IndexedDB).
+// Why single-tab: the multi-tab manager also writes a small note for every
+// pending score update into the phone's localStorage (only ~5 MB). When that
+// space ran out, Firestore stopped saving scores. The single-tab manager keeps
+// everything in IndexedDB only, so a full localStorage can no longer stop
+// scoring. If a second tab is opened, Firestore automatically falls back to a
+// memory cache in that tab (a few more reads, but nothing breaks).
+// (Older note, kept for history) MULTI-TAB persistent local cache. The old
 // enableIndexedDbPersistence() only worked in a single browser tab — the
 // moment a second tab/window of the same app was opened (very common while
 // testing across multiple tabs), persistence silently failed in that second
@@ -60,7 +67,7 @@ const useNamedDb = Boolean(dbId && dbId !== '(default)' && dbId.trim() !== '');
 let dbInstance: Firestore;
 try {
   const settings = {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    localCache: persistentLocalCache({ tabManager: persistentSingleTabManager(undefined) }),
   };
   dbInstance = useNamedDb ? initializeFirestore(app, settings, dbId) : initializeFirestore(app, settings);
 } catch (e) {
@@ -1137,9 +1144,22 @@ export const cloudDb = {
     defaultMatch: Match
   ): Promise<void> {
     if (isQuotaExceeded) return;
+    // SAFETY: the starter (dummy) records are written ONLY when the SERVER itself
+    // says a collection is empty. The old version used getDocs(), which on a phone
+    // with an empty/new/cleared cache (or a weak network) answered "empty" from the
+    // phone's own cache, and then wrote the dummy teams and the dummy admin over the
+    // real, edited ones. getDocsFromServer() fails when the server can't be reached,
+    // and then we simply do nothing. It also reads at most 1 document per collection.
+    const serverSaysEmpty = async (name: string): Promise<boolean> => {
+      try {
+        const snap = await getDocsFromServer(query(collection(db, name), limit(1)));
+        return snap.empty && !snap.metadata.fromCache;
+      } catch {
+        return false;
+      }
+    };
     try {
-      const playersSnap = await getDocs(collection(db, COLLECTIONS.PLAYERS));
-      if (playersSnap.empty) {
+      if (await serverSaysEmpty(COLLECTIONS.PLAYERS)) {
         console.log('Seeding initial ARCL Admin (ARCL-001) to Firebase...');
         const batch = writeBatch(db);
         defaultPlayers.forEach((p) => {
@@ -1148,8 +1168,7 @@ export const cloudDb = {
         await batch.commit();
       }
 
-      const teamsSnap = await getDocs(collection(db, COLLECTIONS.TEAMS));
-      if (teamsSnap.empty) {
+      if (await serverSaysEmpty(COLLECTIONS.TEAMS)) {
         console.log('Seeding initial ARCL teams to Firebase...');
         const batch = writeBatch(db);
         defaultTeams.forEach((t) => {
@@ -1158,8 +1177,7 @@ export const cloudDb = {
         await batch.commit();
       }
 
-      const tournamentsSnap = await getDocs(collection(db, COLLECTIONS.TOURNAMENTS));
-      if (tournamentsSnap.empty) {
+      if (await serverSaysEmpty(COLLECTIONS.TOURNAMENTS)) {
         console.log('Seeding initial ARCL tournaments to Firebase...');
         const batch = writeBatch(db);
         defaultTournaments.forEach((tour) => {
