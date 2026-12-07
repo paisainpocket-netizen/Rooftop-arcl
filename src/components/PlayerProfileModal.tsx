@@ -187,6 +187,12 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
     })
     .filter((item) => item.played);
 
+  const playedAt = (m: any): number => {
+    const raw = String(m?.date || '').trim().replace(' ', 'T');
+    const t = raw ? Date.parse(raw) : NaN;
+    if (!isNaN(t)) return t;
+    return Number(m?.createdAt) || Number(m?.updatedAt) || 0;
+  };
   // Recent form: last 5 batting innings and last 5 bowling spells, newest first.
   // Worked out from the matches already loaded on the phone (no extra Firebase reads).
   const FORM_COUNT = 5;
@@ -194,10 +200,13 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const formBowl: { wk: number; runs: number }[] = [];
   {
     const done = playerMatchHistory
+      // the format buttons (Overall / T10 / T20 / Club / Test) decide which matches count
+      .filter((pm) => selectedFormat === 'all' || pm.formatKey === selectedFormat)
       .map((pm) => pm.match as any)
       .filter((m) => m.status === 'completed')
-      // newest match first; the time the match was created does not change when a scorecard is edited
-      .sort((a, b) => (Number(b.createdAt) || Number(b.updatedAt) || 0) - (Number(a.createdAt) || Number(a.updatedAt) || 0));
+      // newest match first, by the date/time the match was PLAYED (fixtures are often created days
+      // before they are played, so creation time would put them in the wrong order)
+      .sort((a, b) => playedAt(b) - playedAt(a));
     for (const m of done) {
       if (formBat.length >= FORM_COUNT && formBowl.length >= FORM_COUNT) break;
       for (const k of ['innings4', 'innings3', 'innings2', 'innings1']) {
@@ -881,6 +890,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
           onClose={() => setShowForm(false)}
           player={player}
           teamName={primaryTeam?.name}
+          formatLabel={selectedFormat === 'all' ? undefined : fmtName}
           bat={formBat}
           bowl={formBowl}
         />
