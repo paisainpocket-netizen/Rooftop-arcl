@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ARCL Live Overlay</title>
+<!--
+  ARCL live scoreboard overlay (for Prism Live Studio "Web Overlay" / any browser source).
+  - Fully transparent background, only the bottom score strip is drawn (16:9).
+  - Reads the live match straight from Firestore with onSnapshot (read-only, writes nothing).
+  - Does NOT touch the main app or the database structure.
+
+  Put this file in your project's  public/  folder  ->  it is served at  /overlay.html
+  Links:
+    /overlay.html                 -> shows the most recently updated LIVE match
+    /overlay.html?match=MATCH_ID  -> shows one particular match
+    /overlay.html?pos=top         -> strip at the top instead of the bottom
+    /overlay.html?debug=1         -> shows small status / error text (for set-up only)
+-->
+<style>
+  :root {
+    --gold: #fbbf24;
+    --ink: #ffffff;
+    --muted: #94a3b8;
+    --team: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent !important;   /* transparent for the stream */
+    overflow: hidden;
+    font-family: "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+  }
+  /* everything is sized in vw so it scales with the 16:9 frame */
+  .wrap {
+    position: fixed; left: 0; right: 0; bottom: 2.4vh;
+    display: flex; flex-direction: column; align-items: center; gap: .55vw;
+    opacity: 0; transition: opacity .4s ease;
+  }
+  body.top .wrap { bottom: auto; top: 2.4vh; flex-direction: column-reverse; }
+  .wrap.on { opacity: 1; }
+
+  .chase {
+    align-self: flex-end; margin-right: 2vw;
+    display: none; align-items: center; gap: .8vw;
+    padding: .45vw 1.4vw; border-radius: 99vw;
+    background: linear-gradient(90deg, #b45309, #f59e0b);
+    color: #111827; font-weight: 800; font-size: 1.25vw; letter-spacing: .06vw;
+    box-shadow: 0 .3vw 1vw rgba(0,0,0,.45);
+  }
+  .chase.on { display: flex; }
+  .chase .free { background: #dc2626; color: #fff; padding: .1vw .7vw; border-radius: 99vw; }
+
+  .bar {
+    width: 96vw; height: 7vw;
+    display: grid; grid-template-columns: 27% 19% 25% 29%;
+    border-radius: 1.1vw; overflow: hidden;
+    background: linear-gradient(180deg, rgba(14,24,52,.97), rgba(5,9,22,.97));
+    border: .13vw solid rgba(251,191,36,.6);
+    box-shadow: 0 .6vw 2.2vw rgba(0,0,0,.55);
+  }
+  .cell { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 1.4vw; min-width: 0; }
+  .cell + .cell::before {
+    content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: .1vw;
+    background: linear-gradient(180deg, transparent, rgba(251,191,36,.45), transparent);
+  }
+
+  /* team */
+  .team { flex-direction: row; align-items: center; gap: 1.1vw; border-left: .55vw solid var(--team); padding-left: 1.1vw; }
+  .badge {
+    flex: none; width: 3.5vw; height: 3.5vw; border-radius: 50%;
+    display: grid; place-items: center; background: var(--team);
+    font-weight: 900; font-size: 1.25vw; letter-spacing: .03vw;
+    box-shadow: inset 0 0 0 .14vw rgba(255,255,255,.55);
+  }
+  .tname { font-weight: 900; font-size: 1.8vw; text-transform: uppercase; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inn { font-size: 1vw; font-weight: 700; color: var(--gold); letter-spacing: .12vw; margin-top: .25vw; text-transform: uppercase; }
+  .tbox { min-width: 0; }
+
+  /* score */
+  .score { align-items: center; text-align: center; }
+  .runs { font-weight: 900; font-size: 3.5vw; line-height: 1; font-variant-numeric: tabular-nums; }
+  .runs.flash { animation: flash .8s ease; }
+  @keyframes flash { 0% { color: var(--gold); transform: scale(1.08); } 100% { color: #fff; transform: scale(1); } }
+  .ov { margin-top: .35vw; font-size: 1.1vw; font-weight: 700; color: var(--gold); letter-spacing: .08vw; white-space: nowrap; }
+  .ov span { color: var(--muted); font-weight: 600; }
+
+  /* batsmen / bowler rows */
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 1vw; min-width: 0; }
+  .row + .row { margin-top: .55vw; }
+  .pn { font-size: 1.55vw; font-weight: 800; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .pn.strike::before { content: "\25B6"; color: var(--gold); font-size: .95vw; margin-right: .5vw; vertical-align: .08vw; }
+  .pv { font-size: 1.7vw; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pv small { font-size: 1.05vw; color: var(--muted); font-weight: 700; margin-left: .25vw; }
+  .lab { font-size: .85vw; font-weight: 800; letter-spacing: .2vw; color: var(--gold); margin-bottom: .45vw; }
+  .bowl .pv { color: #fff; }
+
+  #dbg { position: fixed; left: 1vw; top: 1vw; font: 600 1.1vw/1.3 monospace; color: #fca5a5; background: rgba(0,0,0,.65); padding: .4vw .8vw; border-radius: .5vw; display: none; max-width: 70vw; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="dbg"></div>
+<div class="wrap" id="wrap">
+  <div class="chase" id="chase"><span id="chaseTxt"></span><span class="free" id="free" style="display:none">FREE HIT</span></div>
+  <div class="bar">
+    <div class="cell team" id="teamCell">
+      <div class="badge" id="badge">--</div>
+      <div class="tbox"><div class="tname" id="tname">--</div><div class="inn" id="inn"></div></div>
+    </div>
+    <div class="cell score">
+      <div class="runs" id="runs">0-0</div>
+      <div class="ov" id="ov"></div>
+    </div>
+    <div class="cell">
+      <div class="row"><div class="pn" id="b1n">-</div><div class="pv" id="b1v"></div></div>
+      <div class="row"><div class="pn" id="b2n">-</div><div class="pv" id="b2v"></div></div>
+    </div>
+    <div class="cell bowl">
+      <div class="lab">BOWLING</div>
+      <div class="row"><div class="pn" id="bwn">-</div><div class="pv" id="bwv"></div></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+// ===================== SET-UP (one time) =====================
+// Already filled in with this project's values (same as firebase-applet-config.json).
+// Optional: if a copy of firebase-applet-config.json is also in public/, that copy is used instead.
+let FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDIh0NxnvIzymOO8_EXF41rv0tG0XawQRY",
+  authDomain: "amritsar-arcl-score.firebaseapp.com",
+  projectId: "amritsar-arcl-score",
+  storageBucket: "amritsar-arcl-score.firebasestorage.app",
+  messagingSenderId: "119908519633",
+  appId: "1:119908519633:web:722f3c78f8aadd467d7ff0",
+};
+let FIRESTORE_DATABASE_ID = "(default)";   // your Firebase console shows "(default)"
+const SDK = "10.14.1";                         // Firebase web SDK version loaded from Google's CDN
+// =============================================================
+
+const $ = (id) => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const DEBUG = qs.has("debug");
+if (qs.get("pos") === "top") document.body.classList.add("top");
+
+function dbg(msg) {
+  if (!DEBUG) return;
+  const el = $("dbg"); el.style.display = "block"; el.textContent = msg;
+}
+
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
+
+function playerName(m, id, inn) {
+  if (!id) return "";
+  const st = inn && inn.battingStats && inn.battingStats[id];
+  if (st && st.playerName) return st.playerName;
+  const bw = inn && inn.bowlingStats && inn.bowlingStats[id];
+  if (bw && bw.playerName) return bw.playerName;
+  const all = [].concat((m.teamA && m.teamA.players) || [], (m.teamB && m.teamB.players) || []);
+  const p = all.find((x) => x && x.id === id);
+  return p ? p.name : "";
+}
+
+function short(name) {
+  // "Simranjit singh" -> "Simranjit S"  (keeps the strip clean for long names)
+  const parts = String(name || "").trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0] || "";
+  return parts[0] + " " + parts[parts.length - 1].charAt(0);
+}
+
+function teamLook(m, teamId, fallbackName) {
+  const t = [m.teamA, m.teamB].find((x) => x && x.id === teamId) || {};
+  const nm = t.name || fallbackName || "";
+  const badge = (t.shortName || nm.replace(/[^A-Za-z]/g, "").slice(0, 3) || "--").toUpperCase().slice(0, 3);
+  return { color: t.color || "#3b82f6", badge };
+}
+
+let lastRuns = "";
+
+function render(m) {
+  const wrap = $("wrap");
+  if (!m) { wrap.classList.remove("on"); return; }
+
+  const isTest = (m.matchFormat === "test") || (m.settings && m.settings.matchFormat === "test");
+  const n = [1, 2, 3, 4].includes(m.currentInningsNumber) ? m.currentInningsNumber : 1;
+  const inn = m["innings" + n] || m.innings1;
+  if (!inn) { wrap.classList.remove("on"); return; }
+
+  // team + innings label
+  const look = teamLook(m, inn.teamId, inn.teamName);
+  document.documentElement.style.setProperty("--team", look.color);
+  $("badge").textContent = look.badge;
+  $("tname").textContent = inn.teamName || look.badge;
+  const ord = ["1ST", "2ND", "3RD", "4TH"][n - 1];
+  $("inn").textContent = isTest ? ord + " INNINGS · TEST" : ord + " INNINGS";
+
+  // score + overs
+  const runs = num(inn.totalRuns), wk = num(inn.totalWickets);
+  const bpo = num(m.settings && m.settings.ballsPerOver) || 6;
+  const ovC = num(inn.oversCompleted), balls = num(inn.ballsInCurrentOver);
+  const maxOv = num(m.totalOvers) || num(m.settings && m.settings.maxOvers);
+  const runsTxt = runs + "-" + wk;
+  const rEl = $("runs");
+  rEl.textContent = runsTxt;
+  if (lastRuns && lastRuns !== runsTxt) { rEl.classList.remove("flash"); void rEl.offsetWidth; rEl.classList.add("flash"); }
+  lastRuns = runsTxt;
+  const played = ovC * bpo + balls;
+  const crr = played > 0 ? ((runs * bpo) / played).toFixed(2) : "0.00";
+  $("ov").innerHTML = ovC + "." + balls + (maxOv ? " <span>/ " + maxOv + " OV</span>" : " <span>OV</span>") + " &nbsp;<span>CRR</span> " + crr;
+
+  // target / chase
+  let target = 0;
+  if (!isTest && n === 2) target = num(m.targetRuns) || num(m.innings1 && m.innings1.totalRuns) + 1;
+  if (isTest && n === 4) target = num(m.targetRuns);
+  const chase = $("chase");
+  const fh = $("free");
+  fh.style.display = m.isFreeHit ? "inline-block" : "none";
+  if (target > 0) {
+    const need = target - runs;
+    let t = "TARGET " + target;
+    if (need > 0) {
+      t += "  ·  NEED " + need + " RUNS";
+      if (!isTest && maxOv) {
+        const left = Math.max(0, maxOv * bpo - played);
+        t += " OFF " + left + " BALLS";
+      }
+    } else {
+      t += "  ·  TARGET REACHED";
+    }
+    $("chaseTxt").textContent = t;
+    chase.classList.add("on");
+  } else if (m.isFreeHit) {
+    $("chaseTxt").textContent = "";
+    chase.classList.add("on");
+  } else {
+    chase.classList.remove("on");
+  }
+
+  // batsmen
+  const bat = (id, nameEl, valEl, strike) => {
+    const nm = short(playerName(m, id, inn));
+    if (!id || !nm) { nameEl.textContent = "-"; nameEl.className = "pn"; valEl.innerHTML = ""; return; }
+    const s = (inn.battingStats && inn.battingStats[id]) || {};
+    nameEl.textContent = nm;
+    nameEl.className = "pn" + (strike ? " strike" : "");
+    valEl.innerHTML = num(s.runs) + "<small>(" + num(s.balls) + ")</small>";
+  };
+  bat(m.currentStrikerId, $("b1n"), $("b1v"), true);
+  bat(m.currentNonStrikerId, $("b2n"), $("b2v"), false);
+
+  // bowler
+  const bid = m.currentBowlerId;
+  const bnm = short(playerName(m, bid, inn));
+  const b = (inn.bowlingStats && inn.bowlingStats[bid]) || null;
+  if (!bid || !bnm) { $("bwn").textContent = "-"; $("bwv").innerHTML = ""; }
+  else {
+    $("bwn").textContent = bnm;
+    const o = b ? num(b.overs) + "." + num(b.balls) : "0.0";
+    $("bwv").innerHTML = (b ? num(b.wickets) : 0) + "-" + (b ? num(b.runs) : 0) + "<small>(" + o + ")</small>";
+  }
+
+  wrap.classList.add("on");
+}
+window.__renderOverlay = render;   // handy for testing in the browser console
+
+function pickLatest(list) {
+  return list.slice().sort((a, b) => num(b.updatedAt) - num(a.updatedAt))[0] || null;
+}
+
+async function loadConfigFile() {
+  try {
+    const r = await fetch(new URL("firebase-applet-config.json", location.href), { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();            // if the site answers with a web page instead, this throws and we ignore it
+    if (!j || !j.apiKey || !j.projectId) return;
+    FIREBASE_CONFIG = {
+      apiKey: j.apiKey, authDomain: j.authDomain, projectId: j.projectId,
+      storageBucket: j.storageBucket, messagingSenderId: j.messagingSenderId, appId: j.appId,
+    };
+    if (j.firestoreDatabaseId) FIRESTORE_DATABASE_ID = j.firestoreDatabaseId;
+  } catch (e) { /* no file: use the values written above */ }
+}
+
+async function start() {
+  await loadConfigFile();
+  if (!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith("PASTE")) {
+    dbg("overlay.html: config missing. Put firebase-applet-config.json in the public/ folder (same place as overlay.html).");
+    return;
+  }
+  try {
+    const base = "https://www.gstatic.com/firebasejs/" + SDK + "/";
+    const { initializeApp } = await import(base + "firebase-app.js");
+    const fs = await import(base + "firebase-firestore.js");
+    const app = initializeApp(FIREBASE_CONFIG, "arcl-overlay");
+    const db = FIRESTORE_DATABASE_ID && FIRESTORE_DATABASE_ID !== "(default)"
+      ? fs.getFirestore(app, FIRESTORE_DATABASE_ID) : fs.getFirestore(app);
+
+    const onErr = (e) => { dbg("Firestore error: " + (e && (e.code || e.message) || e)); };
+    const wanted = qs.get("match");
+    if (wanted) {
+      fs.onSnapshot(fs.doc(db, "matches", wanted), (snap) => {
+        render(snap.exists() ? snap.data() : null);
+        dbg(snap.exists() ? "" : "match not found: " + wanted);
+      }, onErr);
+    } else {
+      const q = fs.query(fs.collection(db, "matches"), fs.where("status", "in", ["live", "innings_break"]));
+      fs.onSnapshot(q, (snap) => {
+        const list = [];
+        snap.forEach((d) => list.push(d.data()));
+        render(pickLatest(list));
+        dbg(list.length ? "" : "no live match right now");
+      }, onErr);
+    }
+  } catch (e) {
+    dbg("Could not start: " + (e && e.message || e));
+  }
+}
+start();
+</script>
+</body>
+</html>
