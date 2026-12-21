@@ -629,7 +629,7 @@ export default function App() {
   useEffect(() => {
     try {
       if (currentMatch) {
-        safeSaveLocal(STORAGE_KEY_MATCH, currentMatch, 600000);
+        safeSaveLocal(STORAGE_KEY_MATCH, currentMatch, 1500000);
       }
     } catch {}
   }, [currentMatch]);
@@ -657,6 +657,7 @@ export default function App() {
       safeSaveLocal(STORAGE_KEY_TOURNAMENTS, tournaments, 200000);
     } catch {}
   }, [tournaments]);
+
 
   // Update live match
   const handleUpdateMatch = (updatedMatch: Match) => {
@@ -891,6 +892,16 @@ export default function App() {
         return updatedTeam;
       })
     );
+  };
+
+  // Admin-only: set one player's photo. The photo lives only on the player's own profile
+  // (it is NOT copied into team or match records, so those stay small).
+  const handleSetPlayerPhoto = (playerId: string, avatar: string) => {
+    const target = players.find((p) => p.id === playerId);
+    if (!target) return;
+    const updated: Player = { ...target, avatar };
+    setPlayers((prev) => sanitizeAndDeduplicatePlayers(prev.map((p) => (p.id === playerId ? updated : p))));
+    cloudDb.savePlayer(updated).catch(console.warn);
   };
 
   // Admin-only: manually zero out ONE player's stats for ONE specific
@@ -1356,7 +1367,7 @@ export default function App() {
               <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="font-bold text-rose-200">
-                  Cloud Sync Error — score/match updates may not reach other phones
+                  Cloud Sync Error — score/match updates may not reach other phones — app band mat karo
                 </p>
                 <p className="text-slate-300 mt-0.5 text-xs leading-relaxed break-words">
                   <code className="font-mono text-rose-300">{syncError.code}</code>: {syncError.message}
@@ -2017,6 +2028,7 @@ export default function App() {
           onResetPlayerFormatStats={handleResetPlayerFormatStats}
           onRebuildAllStats={handleRebuildAllPlayerStats}
           allPlayers={players}
+          onSetPlayerPhoto={isAdmin ? handleSetPlayerPhoto : undefined}
         />
       )}
 
