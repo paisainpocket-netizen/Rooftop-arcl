@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Match } from '../types/cricket';
 import { Share2, Copy, Check, X, Download, Sparkles } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
@@ -66,6 +66,34 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [includeSquads, setIncludeSquads] = useState(true);
+
+  // Team photos (captain photo / logo): pre-load them so the poster can draw them synchronously.
+  // Only data: URLs are used (that is how the app stores logos) so the canvas never becomes "tainted".
+  const logoImgs = useRef<Record<string, HTMLImageElement>>({});
+  useEffect(() => {
+    if (!isOpen) return;
+    [match?.teamA, match?.teamB].forEach((t) => {
+      const u = t?.logoUrl;
+      if (u && u.startsWith('data:') && !logoImgs.current[u]) {
+        const im = new Image();
+        im.src = u;
+        logoImgs.current[u] = im;
+      }
+    });
+  }, [isOpen, match?.teamA?.logoUrl, match?.teamB?.logoUrl]);
+  const drawLogo = (ctx: CanvasRenderingContext2D, url: string | undefined, cx: number, cy: number, r: number): boolean => {
+    const im = url ? logoImgs.current[url] : undefined;
+    if (!im || !im.complete || !im.naturalWidth) return false;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
+    ctx.clip();
+    const sc = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+    const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+    ctx.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+    ctx.restore();
+    return true;
+  };
 
   if (!isOpen) return null;
 
@@ -250,7 +278,7 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
     const lx = 220;
     const rx = W - 220;
     const by = 400;
-    const badge = (cx: number, color: string, initials: string) => {
+    const badge = (cx: number, color: string, initials: string, logoUrl?: string) => {
       const g = ctx.createLinearGradient(cx - badgeR, by - badgeR, cx + badgeR, by + badgeR);
       g.addColorStop(0, rgba(color, 1));
       g.addColorStop(1, rgba(color, 0.55));
@@ -266,13 +294,14 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
       ctx.strokeStyle = rgba(color, 0.5);
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(cx, by, badgeR + 14, 0, Math.PI * 2); ctx.stroke();
+      if (drawLogo(ctx, logoUrl, cx, by, badgeR)) return;
       ctx.fillStyle = '#05070d';
       ctx.font = '900 64px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(initials.slice(0, 3).toUpperCase(), cx, by + 22);
     };
-    badge(lx, teamAColor, match.teamA.shortName || match.teamA.name.slice(0, 3));
-    badge(rx, teamBColor, match.teamB.shortName || match.teamB.name.slice(0, 3));
+    badge(lx, teamAColor, match.teamA.shortName || match.teamA.name.slice(0, 3), match.teamA.logoUrl);
+    badge(rx, teamBColor, match.teamB.shortName || match.teamB.name.slice(0, 3), match.teamB.logoUrl);
 
     // Fiery VS
     ctx.save();
@@ -582,7 +611,7 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
     const leftCx = 240;
     const rightCx = W - 240;
 
-    const drawBadge = (cx: number, cy: number, color: string, initials: string) => {
+    const drawBadge = (cx: number, cy: number, color: string, initials: string, logoUrl?: string) => {
       const grad = ctx.createLinearGradient(cx - badgeR, cy - badgeR, cx + badgeR, cy + badgeR);
       grad.addColorStop(0, rgba(color, 1));
       grad.addColorStop(1, rgba(color, 0.6));
@@ -599,14 +628,15 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
       ctx.beginPath();
       ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
       ctx.stroke();
+      if (drawLogo(ctx, logoUrl, cx, cy, badgeR)) return;
       ctx.fillStyle = '#05070d';
       ctx.font = '900 44px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(initials.slice(0, 3).toUpperCase(), cx, cy + 16);
     };
 
-    drawBadge(leftCx, y, teamAColor, match.teamA.shortName || match.teamA.name.slice(0, 3));
-    drawBadge(rightCx, y, teamBColor, match.teamB.shortName || match.teamB.name.slice(0, 3));
+    drawBadge(leftCx, y, teamAColor, match.teamA.shortName || match.teamA.name.slice(0, 3), match.teamA.logoUrl);
+    drawBadge(rightCx, y, teamBColor, match.teamB.shortName || match.teamB.name.slice(0, 3), match.teamB.logoUrl);
 
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.font = '900 26px sans-serif';
