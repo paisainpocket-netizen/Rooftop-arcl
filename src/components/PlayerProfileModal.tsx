@@ -47,6 +47,8 @@ interface PlayerProfileModalProps {
   onRebuildAllStats?: () => Promise<number>;
   // All players, used by the Compare (head to head) screen to pick the second player.
   allPlayers?: Player[];
+  // Admin only: set / replace this player's photo (the photo is shrunk first, then saved on the player's own profile).
+  onSetPlayerPhoto?: (playerId: string, avatar: string) => void;
 }
 
 type MatchFormatKey = 'all' | 't10' | 't20' | 'club' | 'test';
@@ -132,6 +134,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   onResetPlayerFormatStats,
   onRebuildAllStats,
   allPlayers,
+  onSetPlayerPhoto,
 }) => {
   const [activeTab, setActiveTab] = useState<'statistics' | 'formats' | 'overview' | 'matches' | 'teams'>('statistics');
   const [statsSubTab, setStatsSubTab] = useState<'bat' | 'bowl' | 'field' | 'matchwise' | 'seasons'>('bat');
@@ -139,6 +142,51 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const [copiedId, setCopiedId] = useState(false);
   const [showShareCard, setShowShareCard] = useState(false);
   const [rebuilding, setRebuilding] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  // Shrinks the chosen photo (200px, jpeg) before it is stored, same as a player uploading their own photo.
+  const compressAvatar = (file: File, maxDim = 200, quality = 0.75): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.onload = () => {
+        const img = new window.Image();
+        img.onerror = () => reject(new Error('image failed'));
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('no canvas');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.src = reader.result as string;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleAdminPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onSetPlayerPhoto) return;
+    if (file.size > 15 * 1024 * 1024) {
+      alert('Photo bahut badi hai. Please 15MB se chhoti photo chuno.');
+      return;
+    }
+    setPhotoBusy(true);
+    compressAvatar(file)
+      .then((dataUrl) => onSetPlayerPhoto(player.id, dataUrl))
+      .catch(() => alert('Photo save nahi ho payi. Dusri photo try karo.'))
+      .finally(() => setPhotoBusy(false));
+  };
   const [showCompare, setShowCompare] = useState(false);
   const [showForm, setShowForm] = useState(false);
   // Season poster: null = closed; {season: row} = one season; {season: null} = all seasons
@@ -347,11 +395,17 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
             {/* Hero */}
             <div className="p-4 bg-gradient-to-b from-slate-950 to-slate-900">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full overflow-hidden ring-2 ring-emerald-500/70 ring-offset-2 ring-offset-slate-950 bg-slate-800 flex items-center justify-center text-white text-2xl font-black shrink-0">
+                <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] relative rounded-full overflow-hidden ring-2 ring-emerald-500/70 ring-offset-2 ring-offset-slate-950 bg-slate-800 flex items-center justify-center text-white text-2xl font-black shrink-0">
                   {player.avatar ? (
                     <img src={player.avatar} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <span>{player.name.charAt(0).toUpperCase()}</span>
+                  )}
+                  {onSetPlayerPhoto && (
+                    <label className="absolute bottom-0 inset-x-0 bg-black/65 text-[10px] leading-4 text-center text-white cursor-pointer select-none">
+                      {photoBusy ? '...' : '📷'}
+                      <input type="file" accept="image/*" onChange={handleAdminPhoto} className="hidden" />
+                    </label>
                   )}
                 </div>
 
