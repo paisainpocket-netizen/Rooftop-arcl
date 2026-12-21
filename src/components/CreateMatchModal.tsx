@@ -661,7 +661,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             <div className="flex flex-col items-center">
               <span className="text-[11px] text-slate-400 mb-1.5 font-medium">Select Team</span>
               <div className="w-20 h-20 rounded-full bg-slate-800 border-2 border-emerald-500/50 p-1 flex items-center justify-center shadow-lg relative group">
-                {teamA.logoIcon ? (
+                {teamA.logoUrl ? (
+                  <img src={teamA.logoUrl} alt={teamA.name} className="w-full h-full rounded-full object-cover" />
+                ) : teamA.logoIcon ? (
                   <span className="text-3xl">{teamA.logoIcon}</span>
                 ) : (
                   <Shield className="w-9 h-9 text-emerald-400" />
@@ -693,7 +695,9 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
             <div className="flex flex-col items-center">
               <span className="text-[11px] text-slate-400 mb-1.5 font-medium">Select Team</span>
               <div className="w-20 h-20 rounded-full bg-slate-800 border-2 border-amber-500/50 p-1 flex items-center justify-center shadow-lg relative group">
-                {teamB.logoIcon ? (
+                {teamB.logoUrl ? (
+                  <img src={teamB.logoUrl} alt={teamB.name} className="w-full h-full rounded-full object-cover" />
+                ) : teamB.logoIcon ? (
                   <span className="text-3xl">{teamB.logoIcon}</span>
                 ) : (
                   <Shield className="w-9 h-9 text-amber-400" />
@@ -1491,8 +1495,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     : 'border-slate-800 bg-slate-950/60 opacity-60'
                 }`}
               >
-                <div className="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center text-2xl mb-1.5 shadow-md">
-                  {teamA.logoIcon || '🦁'}
+                <div className="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center text-2xl mb-1.5 shadow-md overflow-hidden">
+                  {teamA.logoUrl ? <img src={teamA.logoUrl} alt={teamA.name} className="w-full h-full object-cover" /> : (teamA.logoIcon || '🦁')}
                 </div>
                 <span className="text-xs font-black text-white uppercase">{teamA.name}</span>
               </div>
@@ -1505,8 +1509,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     : 'border-slate-800 bg-slate-950/60 opacity-60'
                 }`}
               >
-                <div className="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center text-2xl mb-1.5 shadow-md">
-                  {teamB.logoIcon || '⚡'}
+                <div className="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center text-2xl mb-1.5 shadow-md overflow-hidden">
+                  {teamB.logoUrl ? <img src={teamB.logoUrl} alt={teamB.name} className="w-full h-full object-cover" /> : (teamB.logoIcon || '⚡')}
                 </div>
                 <span className="text-xs font-black text-white uppercase">{teamB.name}</span>
               </div>
