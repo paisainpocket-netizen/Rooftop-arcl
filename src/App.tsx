@@ -1564,6 +1564,7 @@ export default function App() {
             loggedInPlayer={loggedInPlayer}
             onOpenLoginModal={() => setIsLoginModalOpen(true)}
             initialTournamentId={viewTournamentId}
+            allPlayers={players}
           />
         )}
 
