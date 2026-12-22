@@ -10,6 +10,8 @@ interface ScorecardViewProps {
   onClose?: () => void;
   // Used only to look up player photos (already loaded in the app: no extra reads/writes).
   allPlayers?: { id: string; avatar?: string }[];
+  // Tap on a player name opens his profile (profile is already loaded in the app: no extra reads).
+  onOpenPlayer?: (playerId: string) => void;
 }
 
 type TabNo = 1 | 2 | 3 | 4;
@@ -271,7 +273,7 @@ async function buildScorecardPoster(o: {
   return c;
 }
 
-export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, allPlayers }) => {
+export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, allPlayers, onOpenPlayer }) => {
   const m: any = match;
   const [activeInningsTab, setActiveInningsTab] = useState<TabNo>(1);
   const [selectedSubTab, setSelectedSubTab] = useState<SubTab>('scorecard');
@@ -798,6 +800,22 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
           {matchLine && (
             <p className="mt-2 text-center text-[11px] font-bold text-slate-300 leading-snug">{matchLine}</p>
           )}
+          {m?.result?.summary && (topBat || topBowl) && (
+            <p className="mt-2 text-center text-[11px] text-slate-400 leading-relaxed">
+              {topBat && (
+                <>
+                  <span className="font-bold text-slate-200">{topBat.playerName}</span> top scored with{' '}
+                  <span className="font-bold text-slate-200">{topBat.runs} ({topBat.balls})</span>.{' '}
+                </>
+              )}
+              {topBowl && (
+                <>
+                  <span className="font-bold text-slate-200">{topBowl.playerName}</span> was the best bowler with{' '}
+                  <span className="font-bold text-slate-200">{topBowl.wickets}/{topBowl.runs}</span>.
+                </>
+              )}
+            </p>
+          )}
           <p className="mt-2 text-center text-[10.5px] text-slate-400 leading-relaxed">
             {tossTeam ? `Toss: ${tossTeam.name} chose to ${m?.tossDecision === 'bat' ? 'bat' : 'bowl'} · ` : ''}
             {m?.venue || 'Rooftop Arena'} · {m?.date}
@@ -907,12 +925,24 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
                   <div className="flex items-center gap-2 min-w-0">
                     <Photo src={avatarMap.get(b.playerId)} label={b.playerName} color={currentColor} size={30} />
                     <div className="min-w-0 font-sans">
-                      <div className="font-bold text-slate-100 text-[12.5px] truncate">
+                      <div
+                        className={`font-bold text-slate-100 text-[12.5px] truncate ${onOpenPlayer ? 'cursor-pointer active:text-emerald-300' : ''}`}
+                        onClick={onOpenPlayer ? () => onOpenPlayer(b.playerId) : undefined}
+                      >
                         {b.playerName} {!b.isOut && <span className="text-emerald-400">*</span>}
+                        {onOpenPlayer && <span className="text-slate-500 font-normal"> ›</span>}
                       </div>
                       <div className={`text-[10px] truncate ${b.isOut ? 'text-rose-300' : 'text-emerald-400 font-black'}`}>
                         {b.isOut ? b.dismissalText || 'out' : 'not out'}
                       </div>
+                      {Number(b.balls) > 0 && (
+                        <div className="mt-1 h-[3px] w-full max-w-[120px] rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{ width: `${Math.max(4, Math.min(100, Number(b.strikeRate) / 2))}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
                   <span className="text-right font-black text-white">{b.runs}</span>
@@ -982,9 +1012,19 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
                   <div className="flex items-center gap-2 min-w-0">
                     <Photo src={avatarMap.get(bw.playerId)} label={bw.playerName} color={colorOf(fieldingTeam)} size={30} />
                     <div className="min-w-0 font-sans">
-                      <div className="font-bold text-slate-100 text-[12.5px] truncate">{bw.playerName}</div>
+                      <div
+                        className={`font-bold text-slate-100 text-[12.5px] truncate ${onOpenPlayer ? 'cursor-pointer active:text-emerald-300' : ''}`}
+                        onClick={onOpenPlayer ? () => onOpenPlayer(bw.playerId) : undefined}
+                      >
+                        {bw.playerName}
+                        {onOpenPlayer && <span className="text-slate-500 font-normal"> ›</span>}
+                      </div>
                       <div className="text-[10px] text-slate-500">
-                        0s {bw.dots} · wd {bw.wides} · nb {bw.noBalls}
+                        {(() => {
+                          const legal = Number(bw.overs) * 6 + Number(bw.balls);
+                          const pct = legal > 0 ? Math.round((Number(bw.dots) * 100) / legal) : 0;
+                          return `0s ${bw.dots}${legal > 0 ? ` (${pct}%)` : ''} · wd ${bw.wides} · nb ${bw.noBalls}`;
+                        })()}
                       </div>
                     </div>
                   </div>
