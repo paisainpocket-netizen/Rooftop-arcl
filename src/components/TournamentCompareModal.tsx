@@ -368,7 +368,7 @@ export const TournamentCompareModal: React.FC<TournamentCompareModalProps> = ({
         <div className="flex items-center justify-between px-1 text-white">
           <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400 block">Head to Head</span>
-            <span className="text-[10px] text-slate-500 truncate block">{tournamentName} · sirf is tournament ke numbers</span>
+            <span className="text-[10px] text-slate-500 truncate block">{tournamentName} · this tournament only</span>
           </div>
           <button
             onClick={onClose}
@@ -406,19 +406,19 @@ export const TournamentCompareModal: React.FC<TournamentCompareModalProps> = ({
 
         {needPick ? (
           <div className="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 space-y-3">
-            <p className="text-xs text-slate-300">{!pa ? 'Pehla khiladi chuno' : 'Dusra khiladi chuno'}</p>
+            <p className="text-xs text-slate-300">{!pa ? 'Select first player' : 'Select second player'}</p>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Khiladi ya team ka naam likho"
+                placeholder="Search player or team"
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
               />
             </div>
             <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
               {candidates.length === 0 && (
-                <div className="text-center py-6 text-xs text-slate-500">Is tournament mein koi khiladi nahi mila.</div>
+                <div className="text-center py-6 text-xs text-slate-500">No player found in this tournament.</div>
               )}
               {candidates.map((s) => (
                 <button
