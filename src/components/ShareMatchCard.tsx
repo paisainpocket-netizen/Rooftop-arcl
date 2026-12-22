@@ -4,6 +4,7 @@ import { Share2, Copy, Check, X, Download, Sparkles } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 
 interface ShareMatchCardProps {
+  allPlayers?: { id: string; avatar?: string }[]; // used only to look up player photos (no extra reads/writes)
   isOpen: boolean;
   onClose: () => void;
   match: Match;
@@ -62,7 +63,7 @@ const drawElevatedPanel = (
   ctx.restore();
 };
 
-export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose, match }) => {
+export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose, match, allPlayers }) => {
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [includeSquads, setIncludeSquads] = useState(true);
@@ -81,6 +82,22 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
       }
     });
   }, [isOpen, match?.teamA?.logoUrl, match?.teamB?.logoUrl]);
+  // Player photos for the squad posters: looked up from the already-loaded players list.
+  const avatarOf = (id: string): string | undefined => {
+    const u = allPlayers?.find((g) => g.id === id)?.avatar;
+    return u && u.startsWith('data:') ? u : undefined;
+  };
+  useEffect(() => {
+    if (!isOpen || !allPlayers) return;
+    [...(match?.teamA?.players || []), ...(match?.teamB?.players || [])].forEach((p) => {
+      const u = allPlayers.find((g) => g.id === p.id)?.avatar;
+      if (u && u.startsWith('data:') && !logoImgs.current[u]) {
+        const im = new Image();
+        im.src = u;
+        logoImgs.current[u] = im;
+      }
+    });
+  }, [isOpen, allPlayers, match?.teamA?.players, match?.teamB?.players]);
   const drawLogo = (ctx: CanvasRenderingContext2D, url: string | undefined, cx: number, cy: number, r: number): boolean => {
     const im = url ? logoImgs.current[url] : undefined;
     if (!im || !im.complete || !im.naturalWidth) return false;
@@ -447,13 +464,18 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
           ctx.fillStyle = 'rgba(255,255,255,0.035)';
           ctx.beginPath(); ctx.roundRect(x + 16, ry - 4, panelW - 32, FIXTURE_ROW_H - 6, 14); ctx.fill();
         }
-        // number disc
+        // number disc (or player photo if available)
         ctx.fillStyle = rgba(color, 0.22);
         ctx.beginPath(); ctx.arc(x + 52, ry + 20, 18, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = color;
-        ctx.font = '900 19px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(String(i + 1), x + 52, ry + 27);
+        if (drawLogo(ctx, avatarOf(pl.id), x + 52, ry + 20, 21)) {
+          ctx.strokeStyle = color; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x + 52, ry + 20, 18, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.fillStyle = color;
+          ctx.font = '900 19px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(i + 1), x + 52, ry + 27);
+        }
 
         // tags (right aligned)
         const tags: { t: string; c: string }[] = [];
@@ -678,9 +700,9 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
       const rightX = W / 2 + gap / 2;
 
       [
-        { x: leftX, color: teamAColor, name: match.teamA.name, names: squadANames },
-        { x: rightX, color: teamBColor, name: match.teamB.name, names: squadBNames },
-      ].forEach(({ x, color, name, names }) => {
+        { x: leftX, color: teamAColor, name: match.teamA.name, names: squadANames, pl: getSquadPlayers(match.playingSquadA, match.teamA.players) },
+        { x: rightX, color: teamBColor, name: match.teamB.name, names: squadBNames, pl: getSquadPlayers(match.playingSquadB, match.teamB.players) },
+      ].forEach(({ x, color, name, names, pl }) => {
         drawElevatedPanel(ctx, x, panelY, panelW, panelH, 26, 'rgba(15,23,42,0.9)');
         // Color accent strip at top of panel
         ctx.fillStyle = color;
@@ -700,7 +722,15 @@ export const ShareMatchCard: React.FC<ShareMatchCardProps> = ({ isOpen, onClose,
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '700 21px sans-serif';
         names.slice(0, 13).forEach((n, i) => {
-          ctx.fillText(`${i + 1}.  ${n}`, x + 32, panelY + 132 + i * 41);
+          const cy = panelY + 132 + i * 41;
+          const photo = drawLogo(ctx, avatarOf(pl[i]?.id || ''), x + 46, cy - 7, 19);
+          if (photo) {
+            ctx.strokeStyle = color; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(x + 46, cy - 7, 16, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillText(n, x + 74, cy);
+          } else {
+            ctx.fillText(`${i + 1}.  ${n}`, x + 32, cy);
+          }
         });
       });
 
