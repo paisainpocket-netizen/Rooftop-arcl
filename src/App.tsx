@@ -2018,6 +2018,7 @@ export default function App() {
       )}
 
       {inspectedPlayer && (
+        <div className="relative z-[60]">
         <PlayerProfileModal
           isOpen={!!inspectedPlayer}
           onClose={() => setInspectedPlayerId(null)}
@@ -2032,6 +2033,7 @@ export default function App() {
           allPlayers={players}
           onSetPlayerPhoto={isAdmin ? handleSetPlayerPhoto : undefined}
         />
+        </div>
       )}
 
       {matchBeingEdited && (
@@ -2051,6 +2053,7 @@ export default function App() {
             <ScorecardView
               match={selectedScorecardMatch || currentMatch}
               allPlayers={players}
+              onOpenPlayer={(id) => setInspectedPlayerId(id)}
               onClose={() => {
                 setIsScorecardModalOpen(false);
                 setSelectedScorecardMatch(null);
