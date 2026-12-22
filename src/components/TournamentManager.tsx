@@ -15,7 +15,7 @@ import { PartnershipModal } from './PartnershipModal';
 import { TournamentSummaryModal } from './TournamentSummaryModal';
 import { calculateTournamentStats, TournamentPlayerStat, bestBowlingLabel } from '../utils/tournamentStats';
 
-type StatsTab = 'points' | 'mvp' | 'runs' | 'wickets' | 'fielding' | 'boundaries' | 'dots' | 'ballsFaced';
+type StatsTab = 'points' | 'mvp' | 'runs' | 'wickets' | 'fielding' | 'boundaries' | 'dots' | 'ballsFaced' | 'bestSR' | 'bestEcon' | 'fifties';
 
 // Tournament stages a team can be marked with. The first six are the original ones;
 // quarter_final and runner_up are new (kept as plain strings so older data still works).
@@ -203,6 +203,25 @@ interface StatColumn {
   render: (row: TournamentPlayerStat) => React.ReactNode;
 }
 
+// Round photo (player photo / team logo) with a coloured ring; falls back to initials.
+const Photo: React.FC<{ src?: string; label: string; color: string; size?: number }> = ({ src, label, color, size = 32 }) => {
+  const ok = !!src && (src.startsWith('data:') || src.startsWith('http'));
+  return (
+    <div
+      className="rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-slate-800 text-white font-black"
+      style={{ width: size, height: size, border: `2px solid ${color}`, fontSize: Math.max(9, size * 0.34) }}
+    >
+      {ok ? (
+        <img src={src} alt="" loading="lazy" className="w-full h-full object-cover" />
+      ) : (
+        <span>{(label || '?').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 2).toUpperCase() || '?'}</span>
+      )}
+    </div>
+  );
+};
+
+// One leaderboard design for every stat tab: big card for #1, then a list. All numbers sit under the
+// player's name (no sideways scrolling on a phone). The "main" column is the big gold number.
 const PlayerStatPanel: React.FC<{
   title: string;
   subtitle: string;
@@ -210,63 +229,93 @@ const PlayerStatPanel: React.FC<{
   rows: TournamentPlayerStat[];
   columns: StatColumn[];
   bare?: boolean;
-}> = ({ title, subtitle, emptyLabel, rows, columns, bare }) => {
+  avatars?: Map<string, string>;
+  mainIndex?: number;
+  mainValue?: (row: TournamentPlayerStat) => number;
+}> = ({ title, subtitle, emptyLabel, rows, columns, bare, avatars, mainIndex, mainValue }) => {
+  const mi = Math.min(Math.max(mainIndex ?? 0, 0), Math.max(0, columns.length - 1));
+  const main = columns[mi];
+  const others = columns.filter((_, i) => i !== mi);
+  const shown = rows.slice(0, 20);
+  const val = (r: TournamentPlayerStat) => (mainValue ? Number(mainValue(r)) || 0 : 0);
+  const maxVal = Math.max(1, ...shown.map(val));
+  const first = shown[0];
+  const rankBadge = (idx: number) =>
+    `w-6 h-6 rounded-full flex items-center justify-center font-black text-[11px] shrink-0 ${
+      idx === 0 ? 'bg-amber-400 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-orange-700 text-white' : 'text-slate-500 font-bold'
+    }`;
+
   return (
     <div>
       <div className={`p-4 sm:p-5 ${bare ? '' : 'bg-slate-950/60 border-b border-slate-800'}`}>
-        <span className="font-black text-xs uppercase tracking-wider text-white">{title}</span>
+        <span className="font-black text-xs uppercase tracking-wider text-amber-400">{title}</span>
         <span className="text-[11px] text-slate-400 block">{subtitle}</span>
       </div>
-      {rows.length === 0 ? (
+      {rows.length === 0 || !main ? (
         <div className="p-8 text-center text-slate-500 text-xs font-medium">{emptyLabel}</div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-mono">
-            <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-sans border-b border-slate-800">
-              <tr>
-                <th className="p-3">Pos & Player</th>
-                {columns.map((col) => (
-                  <th key={col.header} className="p-3 text-center">{col.header}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {rows.slice(0, 20).map((row, idx) => (
-                <tr key={row.playerId} className="hover:bg-slate-800/40 transition">
-                  <td className="p-3 font-sans">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ${
-                          idx === 0
-                            ? 'bg-amber-400 text-slate-950 font-black'
-                            : idx === 1
-                            ? 'bg-slate-300 text-slate-950 font-black'
-                            : idx === 2
-                            ? 'bg-orange-700/70 text-white font-black'
-                            : 'text-slate-500'
-                        }`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <div
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: row.teamColor || '#10b981' }}
-                      />
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-100 truncate text-xs">{row.playerName}</div>
-                        <div className="text-[10px] text-slate-500 truncate">{row.teamName}</div>
+        <div className="p-3 sm:p-4 space-y-3">
+          {first && (
+            <div className="rounded-2xl p-3.5 border border-amber-500/40 flex items-center gap-3" style={{ background: 'linear-gradient(135deg, rgba(120,53,15,0.45), #0f172a 65%)' }}>
+              <Photo src={avatars?.get(first.playerId)} label={first.playerName} color={first.teamColor || '#10b981'} size={60} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-black text-amber-400 tracking-widest">👑 LEADER</div>
+                <div className="font-black text-white text-base truncate">{first.playerName}</div>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: first.teamColor || '#10b981' }} />
+                  <span className="truncate">{first.teamName}</span>
+                </div>
+                <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-2">
+                  {others.slice(0, 4).map((col) => (
+                    <div key={col.header} className="text-[9.5px] uppercase font-bold text-slate-500 leading-tight">
+                      {col.header}
+                      <div className="text-[13px] font-mono font-black text-slate-100 normal-case">{col.render(first)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-3xl font-black font-mono text-amber-400 leading-none">{main.render(first)}</div>
+                <div className="text-[10px] font-bold text-slate-500 uppercase mt-1">{main.header}</div>
+              </div>
+            </div>
+          )}
+
+          {shown.length > 1 && (
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+              {shown.slice(1).map((row, i) => {
+                const idx = i + 1;
+                return (
+                  <div key={row.playerId} className="flex items-center gap-2.5 px-3 py-2.5 border-b border-slate-800/70 last:border-b-0">
+                    <span className={rankBadge(idx)}>{idx + 1}</span>
+                    <Photo src={avatars?.get(row.playerId)} label={row.playerName} color={row.teamColor || '#10b981'} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-slate-100 text-[13px] truncate">{row.playerName}</div>
+                      <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 truncate">
+                        <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: row.teamColor || '#10b981' }} />
+                        <span className="truncate">{row.teamName}</span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5 flex flex-wrap gap-x-2.5">
+                        {others.map((col) => (
+                          <span key={col.header}>
+                            {col.header} <span className="text-slate-300 font-bold">{col.render(row)}</span>
+                          </span>
+                        ))}
                       </div>
                     </div>
-                  </td>
-                  {columns.map((col) => (
-                    <td key={col.header} className="p-3 text-center text-slate-300">
-                      {col.render(row)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <div className="text-right shrink-0 w-16">
+                      <div className="text-lg font-black font-mono text-amber-400 leading-none">{main.render(row)}</div>
+                      {mainValue && (
+                        <div className="h-[3px] rounded bg-slate-800 mt-1.5 overflow-hidden">
+                          <div className="h-full bg-amber-500" style={{ width: `${Math.max(4, (val(row) / maxVal) * 100)}%` }} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -286,6 +335,8 @@ interface TournamentManagerProps {
   loggedInPlayer?: Player | null;
   onOpenLoginModal?: () => void;
   initialTournamentId?: string;
+  // Only used to look up player photos (already loaded in the app: no extra reads/writes).
+  allPlayers?: { id: string; avatar?: string }[];
 }
 
 export const TournamentManager: React.FC<TournamentManagerProps> = ({
@@ -301,6 +352,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
   loggedInPlayer = null,
   onOpenLoginModal,
   initialTournamentId,
+  allPlayers,
 }) => {
   const [tabFilter, setTabFilter] = useState<'my' | 'all'>('all');
   const [selectedTourId, setSelectedTourId] = useState<string>(initialTournamentId || tournaments[0]?.id || '');
@@ -316,6 +368,14 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
   // Phone-only: which points-table row is expanded to show Status / Ties / Form
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const [isGeneratingTablePoster, setIsGeneratingTablePoster] = useState(false);
+  const [playerTeamFilter, setPlayerTeamFilter] = useState<string>('all');
+  const avatars = useMemo(() => {
+    const mp = new Map<string, string>();
+    (allPlayers || []).forEach((pl) => {
+      if (pl && pl.id && pl.avatar) mp.set(pl.id, pl.avatar);
+    });
+    return mp;
+  }, [allPlayers]);
 
   useEffect(() => {
     if (initialTournamentId) {
@@ -1116,6 +1176,30 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
     [tournamentPlayerStats]
   );
 
+  // Minimum 30 balls faced / 30 balls bowled (5 overs) so one lucky over does not top the list.
+  const bestSRList = useMemo(
+    () => [...tournamentPlayerStats].filter((p) => p.ballsFaced >= 30).sort((a, b) => b.strikeRate - a.strikeRate || b.runs - a.runs),
+    [tournamentPlayerStats]
+  );
+  const bestEconList = useMemo(
+    () => [...tournamentPlayerStats].filter((p) => p.legalBallsBowled >= 30).sort((a, b) => a.economy - b.economy || b.wickets - a.wickets),
+    [tournamentPlayerStats]
+  );
+  const fiftiesList = useMemo(
+    () =>
+      [...tournamentPlayerStats]
+        .filter((p) => (p.fifties || 0) + (p.centuries || 0) > 0)
+        .sort((a, b) => (b.centuries || 0) - (a.centuries || 0) || (b.fifties || 0) - (a.fifties || 0) || b.runs - a.runs),
+    [tournamentPlayerStats]
+  );
+  const teamFilterOptions = useMemo(
+    () => Array.from(new Set(tournamentPlayerStats.map((p) => p.teamName).filter(Boolean))).sort() as string[],
+    [tournamentPlayerStats]
+  );
+  const activeTeamFilter = teamFilterOptions.includes(playerTeamFilter) ? playerTeamFilter : 'all';
+  const fr = <T extends TournamentPlayerStat>(list: T[]): T[] =>
+    activeTeamFilter === 'all' ? list : list.filter((r) => r.teamName === activeTeamFilter);
+
   const STATS_TABS: { key: StatsTab; label: string; icon: React.ReactNode }[] = [
     { key: 'points', label: 'Points Table', icon: <Trophy className="w-3.5 h-3.5" /> },
     { key: 'mvp', label: 'MVP Leaderboard', icon: <Crown className="w-3.5 h-3.5" /> },
@@ -1123,6 +1207,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
     { key: 'wickets', label: 'Purple Cap (Wkts)', icon: <Target className="w-3.5 h-3.5" /> },
     { key: 'fielding', label: 'Fielding', icon: <Shield className="w-3.5 h-3.5" /> },
     { key: 'boundaries', label: '2s, 4s & 6s', icon: <Zap className="w-3.5 h-3.5" /> },
+    { key: 'bestSR', label: 'Best Strike Rate', icon: <Zap className="w-3.5 h-3.5" /> },
+    { key: 'bestEcon', label: 'Best Economy', icon: <Gem className="w-3.5 h-3.5" /> },
+    { key: 'fifties', label: '50s & 100s', icon: <Star className="w-3.5 h-3.5" /> },
     { key: 'ballsFaced', label: 'Balls Faced', icon: <Eye className="w-3.5 h-3.5" /> },
     { key: 'dots', label: 'Dot Balls', icon: <Sliders className="w-3.5 h-3.5" /> },
   ];
@@ -1427,14 +1514,14 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap">
                   {statsTab === 'points' && pointsTable.length > 0 && (
                     <button
                       onClick={handleSharePointsTable}
                       disabled={isGeneratingTablePoster}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border-emerald-500/40 text-white shadow-md shadow-emerald-600/20 disabled:opacity-50"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
+                      <Share2 className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-orange-500 to-amber-500 border-amber-400/60 text-slate-950 shadow-md shadow-orange-500/20 disabled:opacity-50" />
                       <span>{isGeneratingTablePoster ? 'Generating...' : 'Share'}</span>
                     </button>
                   )}
@@ -1447,7 +1534,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-slate-800 border-slate-700 text-slate-300 hover:text-white"
                     >
-                      <Users className="w-3.5 h-3.5" />
+                      <Users className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-500" />
                       <span>Compare</span>
                     </button>
                   )}
@@ -1460,7 +1547,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-orange-500 to-violet-600 border-orange-400/40 text-white shadow-md"
                     >
-                      <Trophy className="w-3.5 h-3.5" />
+                      <Trophy className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-500" />
                       <span>Awards</span>
                     </button>
                   )}
@@ -1473,7 +1560,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-blue-600 to-orange-500 border-blue-400/40 text-white shadow-md"
                     >
-                      <Users className="w-3.5 h-3.5" />
+                      <Users className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-500" />
                       <span>Bat vs Ball</span>
                     </button>
                   )}
@@ -1486,7 +1573,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-indigo-600 to-sky-500 border-indigo-400/40 text-white shadow-md"
                     >
-                      <Trophy className="w-3.5 h-3.5" />
+                      <Trophy className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-500" />
                       <span>Summary</span>
                     </button>
                   )}
@@ -1499,7 +1586,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border bg-gradient-to-r from-amber-500 to-orange-600 border-amber-400/40 text-white shadow-md"
                     >
-                      <Users className="w-3.5 h-3.5" />
+                      <Users className="px-2 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition cursor-pointer border bg-slate-900 border-slate-700 text-slate-100 hover:border-slate-500" />
                       <span>Partnership</span>
                     </button>
                   )}
@@ -1507,7 +1594,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                   {canEditSelectedTournament && statsTab === 'points' && (
                     <button
                       onClick={() => setIsStatusManagerOpen((prev) => !prev)}
-                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border ${
+                      className={`col-span-3 sm:col-auto justify-center px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center gap-1.5 transition cursor-pointer border ${
                         isStatusManagerOpen
                           ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
                           : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
@@ -1556,18 +1643,18 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                   </div>
                 )}
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm lg:text-xs font-mono">
+                <table className="w-full table-fixed lg:table-auto text-left text-xs font-mono">
                   <thead className="bg-slate-950 text-slate-400 uppercase text-[11px] lg:text-[10px] font-sans border-b border-slate-800">
                     <tr>
-                      <th className="p-2.5 lg:p-3">Team</th>
+                      <th className="p-2 lg:p-3">Team</th>
                       <th className="hidden lg:table-cell p-3 text-center">Status</th>
-                      <th className="p-2.5 lg:p-3 text-center">P</th>
-                      <th className="p-2.5 lg:p-3 text-center">W</th>
-                      <th className="p-2.5 lg:p-3 text-center">L</th>
+                      <th className="w-7 lg:w-auto p-1 lg:p-3 text-center">P</th>
+                      <th className="w-7 lg:w-auto p-1 lg:p-3 text-center">W</th>
+                      <th className="w-7 lg:w-auto p-1 lg:p-3 text-center">L</th>
                       <th className="hidden lg:table-cell p-3 text-center">T</th>
-                      <th className="p-2.5 lg:p-3 text-center">NRR</th>
+                      <th className="w-[58px] lg:w-auto p-1 lg:p-3 text-center">NRR</th>
                       <th className="hidden lg:table-cell p-3 text-center">Form</th>
-                      <th className="p-2.5 lg:p-3 text-right font-black">PTS</th>
+                      <th className="w-12 lg:w-auto p-1 pr-2 lg:p-3 text-right font-black">PTS</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
@@ -1597,51 +1684,64 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                               : ''
                           }`}
                         >
-                          <td className="p-2.5 lg:p-3 font-sans">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className={`w-6 h-6 lg:w-5 lg:h-5 rounded-full flex items-center justify-center font-bold text-[11px] lg:text-[10px] shrink-0 ${
+                          <td className={`p-2 lg:p-3 font-sans ${currentStatus === 'none' && idx < 2 ? 'border-l-[3px] border-emerald-500' : ''}`}>
+                            <div className="flex items-center gap-1.5 lg:gap-2 min-w-0">
+                              <span className={`w-5 h-5 rounded-full flex items-center justify-center font-black text-[10px] shrink-0 ${
                                 idx === 0
-                                  ? 'bg-amber-400 text-slate-950 font-black'
+                                  ? 'bg-amber-400 text-slate-950'
                                   : idx === 1
-                                  ? 'bg-slate-300 text-slate-950 font-black'
+                                  ? 'bg-slate-300 text-slate-950'
+                                  : idx === 2
+                                  ? 'bg-orange-700 text-white'
                                   : 'text-slate-500'
                               }`}>
                                 {idx + 1}
                               </span>
-                              <div
-                                onClick={() => {
-                                  if (matchedTeam) {
-                                    cricketAudio.playClick();
-                                    setInspectedTeam(matchedTeam);
-                                  }
-                                }}
-                                className="flex items-center gap-2 min-w-0 cursor-pointer group"
-                              >
+                              <Photo src={matchedTeam?.logoUrl} label={row.teamName} color={row.teamColor || '#10b981'} size={26} />
+                              <div className="min-w-0">
                                 <div
-                                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: row.teamColor || '#10b981' }}
-                                />
-                                <span className="font-bold text-slate-100 group-hover:text-amber-400 transition truncate max-w-[110px] sm:max-w-[200px] lg:max-w-[180px]">
-                                  {row.teamName}
-                                </span>
+                                  onClick={() => {
+                                    if (matchedTeam) {
+                                      cricketAudio.playClick();
+                                      setInspectedTeam(matchedTeam);
+                                    }
+                                  }}
+                                  className="cursor-pointer group min-w-0"
+                                >
+                                  <span className="block font-bold text-slate-100 group-hover:text-amber-400 transition truncate max-w-[92px] sm:max-w-[200px] lg:max-w-[180px]">
+                                    {row.teamName}
+                                  </span>
+                                </div>
+                                {/* Phone only: form dots, status letter and the expand arrow */}
+                                <div className="lg:hidden flex items-center gap-1 mt-0.5">
+                                  {row.form.slice(0, 5).map((f, fIdx) => (
+                                    <span
+                                      key={fIdx}
+                                      className={`w-3.5 h-3.5 rounded text-[8px] font-black flex items-center justify-center ${
+                                        f === 'W' ? 'bg-emerald-600 text-white' : f === 'L' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-slate-950'
+                                      }`}
+                                    >
+                                      {f}
+                                    </span>
+                                  ))}
+                                  {currentStatus !== 'none' && (
+                                    <span className={`px-1 rounded-full text-[9px] font-black border ${statusInfo.badgePill}`}>
+                                      {statusInfo.badgeShort === '🏆 WINNER' ? '🏆' : statusInfo.badgeShort}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      cricketAudio.playClick();
+                                      setExpandedTeamId(isExpanded ? null : row.teamId);
+                                    }}
+                                    className="shrink-0 p-0.5 rounded text-slate-400 hover:text-white"
+                                    title="Show status, ties and form"
+                                  >
+                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                                  </button>
+                                </div>
                               </div>
-                              {/* Phone only: tiny status letter + expand arrow */}
-                              {currentStatus !== 'none' && (
-                                <span className={`lg:hidden shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-black border ${statusInfo.badgePill}`}>
-                                  {statusInfo.badgeShort === '🏆 WINNER' ? '🏆' : statusInfo.badgeShort}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  cricketAudio.playClick();
-                                  setExpandedTeamId(isExpanded ? null : row.teamId);
-                                }}
-                                className="lg:hidden shrink-0 p-1 rounded-lg text-slate-400 hover:text-white"
-                                title="Show status, ties and form"
-                              >
-                                <ChevronDown className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                              </button>
                             </div>
                           </td>
 
@@ -1668,11 +1768,11 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                             )}
                           </td>
 
-                          <td className="p-2.5 lg:p-3 text-center text-slate-300">{row.played}</td>
-                          <td className="p-2.5 lg:p-3 text-center text-emerald-400 font-bold">{row.won}</td>
-                          <td className="p-2.5 lg:p-3 text-center text-rose-400 font-bold">{row.lost}</td>
+                          <td className="p-1 lg:p-3 text-center text-slate-300">{row.played}</td>
+                          <td className="p-1 lg:p-3 text-center text-emerald-400 font-bold">{row.won}</td>
+                          <td className="p-1 lg:p-3 text-center text-rose-400 font-bold">{row.lost}</td>
                           <td className="hidden lg:table-cell p-3 text-center text-amber-400">{row.tied}</td>
-                          <td className={`p-2.5 lg:p-3 text-center font-bold ${row.nrr >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          <td className={`p-1 lg:p-3 text-center text-[11px] lg:text-xs font-bold ${row.nrr >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {row.nrr > 0 ? `+${row.nrr}` : row.nrr}
                           </td>
                           <td className="hidden lg:table-cell p-3 text-center font-sans">
@@ -1694,8 +1794,10 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                               {row.form.length === 0 && <span className="text-slate-600">-</span>}
                             </div>
                           </td>
-                          <td className="p-2.5 lg:p-3 text-right font-black text-base lg:text-sm text-amber-400">
-                            {row.points}
+                          <td className="p-1 pr-2 lg:p-3 text-right font-black text-base lg:text-sm text-amber-400">
+                            <span className="inline-block min-w-[30px] text-center rounded-lg border border-amber-500/40 bg-amber-950/40 px-1.5 py-0.5 lg:border-0 lg:bg-transparent lg:p-0">
+                              {row.points}
+                            </span>
                           </td>
                         </tr>
 
@@ -1765,12 +1867,35 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
               </div>
             )}
 
+            {statsTab !== 'points' && teamFilterOptions.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-950/40">
+                {['all', ...teamFilterOptions].map((name) => (
+                  <button
+                    key={name}
+                    onClick={() => {
+                      cricketAudio.playClick();
+                      setPlayerTeamFilter(name);
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-black border whitespace-nowrap transition cursor-pointer ${
+                      activeTeamFilter === name
+                        ? 'bg-slate-800 text-amber-300 border-amber-500/60'
+                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {name === 'all' ? 'Sab teams' : name}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {statsTab === 'mvp' && (
               <PlayerStatPanel
                 title="MVP Leaderboard — Tournament MVP"
                 subtitle="Ranked by total MVP points (Runs + Wickets + Fielding points)"
                 emptyLabel="No MVP points recorded yet."
-                rows={mvpList}
+                rows={fr(mvpList)}
+                avatars={avatars}
+                mainValue={(p) => p.mvpPoints}
                 columns={[
                   { header: 'MVP Pts', render: (p) => <span className="text-amber-400 font-black">{p.mvpPoints}</span> },
                   { header: 'Runs', render: (p) => <span>{p.runs}</span> },
@@ -1786,7 +1911,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 title="Orange Cap / Turban 🧢/ 👳 - Most Runs"
                 subtitle="Leading run-scorers in this tournament"
                 emptyLabel="No batting data recorded yet."
-                rows={mostRunsList}
+                rows={fr(mostRunsList)}
+                avatars={avatars}
+                mainValue={(p) => p.runs}
                 columns={[
                   { header: 'Runs', render: (p) => <span className="text-amber-400 font-black">{p.runs}</span> },
                   { header: 'Inn', render: (p) => <span>{p.innings}</span> },
@@ -1802,7 +1929,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 title="Purple Cap / Turban 🧢/ 👳 - Most Wickets"
                 subtitle="Leading wicket-takers in this tournament"
                 emptyLabel="No bowling data recorded yet."
-                rows={mostWicketsList}
+                rows={fr(mostWicketsList)}
+                avatars={avatars}
+                mainValue={(p) => p.wickets}
                 columns={[
                   { header: 'Wkts', render: (p) => <span className="text-amber-400 font-black">{p.wickets}</span> },
                   { header: 'Overs', render: (p) => <span>{p.oversBowled}</span> },
@@ -1818,7 +1947,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 title="Best Fielders"
                 subtitle="Catches, run outs, and stumpings"
                 emptyLabel="No fielding dismissals recorded yet."
-                rows={mostFieldingList}
+                rows={fr(mostFieldingList)}
+                avatars={avatars}
+                mainValue={(p) => p.fieldingDismissals}
                 columns={[
                   { header: 'Total', render: (p) => <span className="text-amber-400 font-black">{p.fieldingDismissals}</span> },
                   { header: 'Catches', render: (p) => <span>{p.catches}</span> },
@@ -1858,7 +1989,13 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                   title="Scoring Shots"
                   subtitle="2s, 4s and 6s per player. Runs = runs scored from these shots"
                   emptyLabel="No 2s, 4s or 6s recorded yet."
-                  rows={boundarySortedRows}
+                  rows={fr(boundarySortedRows)}
+                  avatars={avatars}
+                  mainIndex={boundarySort === 'twos' ? 0 : boundarySort === 'fours' ? 1 : boundarySort === 'sixes' ? 2 : 3}
+                  mainValue={(p) => {
+                    const r = p as BoundaryRow;
+                    return boundarySort === 'twos' ? r.twos : boundarySort === 'fours' ? r.fours : boundarySort === 'sixes' ? r.sixes : r.boundaryRuns;
+                  }}
                   bare
                   columns={[
                     {
@@ -1891,11 +2028,63 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 title="Most Balls Faced"
                 subtitle="Batting time and resilience"
                 emptyLabel="No batting data yet."
-                rows={mostBallsFacedList}
+                rows={fr(mostBallsFacedList)}
+                avatars={avatars}
+                mainValue={(p) => p.ballsFaced}
                 columns={[
                   { header: 'Balls', render: (p) => <span className="text-amber-400 font-black">{p.ballsFaced}</span> },
                   { header: 'Runs', render: (p) => <span>{p.runs}</span> },
                   { header: 'SR', render: (p) => <span>{p.strikeRate.toFixed(1)}</span> },
+                ]}
+              />
+            )}
+
+            {statsTab === 'bestSR' && (
+              <PlayerStatPanel
+                title="Best Strike Rate"
+                subtitle="Minimum 30 balls faced"
+                emptyLabel="Abhi kisi ne 30 gend nahi khelin."
+                rows={fr(bestSRList)}
+                avatars={avatars}
+                mainValue={(p) => p.strikeRate}
+                columns={[
+                  { header: 'SR', render: (p) => <span className="text-amber-400 font-black">{p.strikeRate.toFixed(1)}</span> },
+                  { header: 'Runs', render: (p) => <span>{p.runs}</span> },
+                  { header: 'Balls', render: (p) => <span>{p.ballsFaced}</span> },
+                  { header: 'Inn', render: (p) => <span>{p.innings}</span> },
+                ]}
+              />
+            )}
+
+            {statsTab === 'bestEcon' && (
+              <PlayerStatPanel
+                title="Best Economy"
+                subtitle="Minimum 5 overs bowled"
+                emptyLabel="Abhi kisi ne 5 over nahi kiye."
+                rows={fr(bestEconList)}
+                avatars={avatars}
+                columns={[
+                  { header: 'Econ', render: (p) => <span className="text-amber-400 font-black">{p.economy.toFixed(2)}</span> },
+                  { header: 'Overs', render: (p) => <span>{p.oversBowled}</span> },
+                  { header: 'Runs', render: (p) => <span>{p.runsConceded}</span> },
+                  { header: 'Wkts', render: (p) => <span>{p.wickets}</span> },
+                ]}
+              />
+            )}
+
+            {statsTab === 'fifties' && (
+              <PlayerStatPanel
+                title="Most 50s & 100s"
+                subtitle="Players with a fifty or a hundred"
+                emptyLabel="Abhi kisi ka 50 ya 100 nahi hua."
+                rows={fr(fiftiesList)}
+                avatars={avatars}
+                mainValue={(p) => (p.fifties || 0) + (p.centuries || 0)}
+                columns={[
+                  { header: '50s/100s', render: (p) => <span className="text-amber-400 font-black">{p.fifties}/{p.centuries}</span> },
+                  { header: 'Runs', render: (p) => <span>{p.runs}</span> },
+                  { header: 'HS', render: (p) => <span>{p.highestScore}{p.highestScoreNotOut ? '*' : ''}</span> },
+                  { header: 'Inn', render: (p) => <span>{p.innings}</span> },
                 ]}
               />
             )}
@@ -1905,7 +2094,9 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 title="Dot Balls Bowled"
                 subtitle="Economic bowling pressure"
                 emptyLabel="No bowling data yet."
-                rows={mostDotsList}
+                rows={fr(mostDotsList)}
+                avatars={avatars}
+                mainValue={(p) => p.dots}
                 columns={[
                   { header: 'Dots', render: (p) => <span className="text-amber-400 font-black">{p.dots}</span> },
                   { header: 'Overs', render: (p) => <span>{p.oversBowled}</span> },
