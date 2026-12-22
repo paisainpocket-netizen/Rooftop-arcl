@@ -1639,7 +1639,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
           isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0 w-full">
           {onBackToFeed && (
             <button
               onClick={onBackToFeed}
@@ -1651,13 +1651,13 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
             </button>
           )}
 
-          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 flex items-center justify-center text-white text-base font-bold shadow-md">
+          <div className="w-9 h-9 flex-shrink-0 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 flex items-center justify-center text-white text-base font-bold shadow-md">
             🏏
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-                        <div className="flex items-center gap-2 group">
-            <h1 className="text-sm sm:text-base font-black truncate max-w-[190px] sm:max-w-xs">{match.name}</h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex items-center gap-2 group min-w-0 flex-1">
+            <h1 className="text-sm sm:text-base font-black truncate min-w-0">{match.name}</h1>
             {canScore && (
               <button
                 onClick={() => {
@@ -1666,7 +1666,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
                     onUpdateMatch({ ...match, name: newName.trim(), updatedAt: Date.now() });
                   }
                 }}
-                className="p-1.5 rounded-md bg-slate-800/50 text-slate-400 hover:text-emerald-400 hover:bg-slate-700 transition-all cursor-pointer"
+                className="flex-shrink-0 p-1.5 rounded-md bg-slate-800/50 text-slate-400 hover:text-emerald-400 hover:bg-slate-700 transition-all cursor-pointer"
                 title="Edit Match Name"
               >
                 ✏️
@@ -1675,7 +1675,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
           </div>
 
               <span
-                className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase ${
+                className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase ${
                   isMatchFinished
                     ? 'bg-slate-800 text-slate-300'
                     : 'bg-emerald-500/20 text-emerald-400 animate-pulse'
@@ -1684,7 +1684,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
                 {isMatchFinished ? 'COMPLETED' : `INN ${currentInningsNum} ${isTestMatch ? '(TEST)' : ''}`}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[10px] text-slate-400 truncate max-w-xs sm:max-w-md">
+            <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-slate-400 min-w-0">
               <span>{match.venue} • {match.settings.pitchType}</span>
               <span className="text-slate-600">|</span>
               <span className="font-mono text-slate-300">
@@ -2194,8 +2194,8 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
             </div>
 
             {/* Current Over Deliveries Mini Pills (Point 6: RH badge on retired_hurt) */}
-            <div className="pt-1 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 pb-0.5">
                 <span className="text-[10px] font-bold text-slate-400 uppercase font-sans mr-1 flex-shrink-0">
                   Over {currentInnings.oversCompleted + 1}:
                 </span>
@@ -2244,7 +2244,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
               {canScore && !isTeamAllOut && !isMatchFinished && (
                 <button
                   onClick={handleSwapStrike}
-                  className="flex-shrink-0 px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                  className="flex-shrink-0 ml-auto px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[10px] font-black flex items-center gap-1 cursor-pointer"
                 >
                   <ArrowRightLeft className="w-3 h-3" />
                   <span>Rotate Strike</span>
