@@ -1468,6 +1468,7 @@ export default function App() {
             currentMatch={currentMatch}
             teams={teams}
             loggedInPlayer={loggedInPlayer}
+            allPlayers={players}
             onSelectMatch={(m) => openMatchForScoring(m)}
             onOpenCreateMatch={() => {
               setInitialTournamentIdForNewMatch('');
