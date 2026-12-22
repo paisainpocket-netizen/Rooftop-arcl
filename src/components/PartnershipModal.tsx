@@ -14,7 +14,22 @@ interface PartnershipModalProps {
   allMatches: Match[]; // every match known on this phone
   tournamentName: string;
   season?: string;
+  // Only used to look up player photos (already loaded in the app: no extra reads/writes).
+  allPlayers?: { id: string; avatar?: string }[];
 }
+
+// Round photo with a ring; falls back to the first letters of the name.
+const Ph: React.FC<{ src?: string; name: string; size?: number }> = ({ src, name, size = 34 }) => {
+  const ok = !!src && (src.startsWith('data:') || src.startsWith('http'));
+  return (
+    <span
+      className="rounded-full overflow-hidden flex items-center justify-center bg-slate-800 text-white font-black shrink-0 border-2 border-slate-900 ring-1 ring-amber-500/50"
+      style={{ width: size, height: size, fontSize: size * 0.34 }}
+    >
+      {ok ? <img src={src} alt="" loading="lazy" className="w-full h-full object-cover" /> : (name || '?').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 2).toUpperCase() || '?'}
+    </span>
+  );
+};
 
 function drawPoster(scopeLine: string, p: PairStat, rank: number): HTMLCanvasElement {
   const W = 1080;
@@ -174,7 +189,7 @@ function drawPoster(scopeLine: string, p: PairStat, rank: number): HTMLCanvasEle
   return c;
 }
 
-export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onClose, matches, allMatches, tournamentName, season }) => {
+export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onClose, matches, allMatches, tournamentName, season, allPlayers }) => {
   const [scope, setScope] = useState<'tournament' | 'all'>('tournament');
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string>('');
@@ -184,6 +199,14 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
     () => (isOpen ? computePartnerships(scope === 'all' ? allMatches : matches) : { pairs: [], matchesUsed: 0, matchesWithoutPartnerInfo: 0 }),
     [isOpen, scope, matches, allMatches]
   );
+
+  const avatars = useMemo(() => {
+    const mp = new Map<string, string>();
+    (allPlayers || []).forEach((pl) => {
+      if (pl && pl.id && pl.avatar) mp.set(pl.id, pl.avatar);
+    });
+    return mp;
+  }, [allPlayers]);
 
   const pickedPair = result.pairs.find((p) => p.key === picked) || null;
   const pickedRank = pickedPair ? result.pairs.findIndex((p) => p.key === picked) + 1 : 0;
@@ -254,8 +277,8 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
       <div className="w-full max-w-sm flex flex-col items-stretch space-y-3 py-2">
         <div className="flex items-center justify-between px-1 text-white">
           <div className="min-w-0">
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400 block">Partnerships</span>
-            <span className="text-[10px] text-slate-500 truncate block">{scopeLine}</span>
+            <span className="text-lg font-black text-white block leading-tight">Partnerships</span>
+            <span className="text-[11px] text-slate-400 truncate block">{scopeLine}</span>
           </div>
           <button
             onClick={onClose}
@@ -268,42 +291,34 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
         {!pickedPair && (
           <>
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
-              <button
-                onClick={() => {
-                  cricketAudio.playClick();
-                  setScope('tournament');
-                }}
-                className={`py-2 rounded-lg text-[11px] font-black cursor-pointer ${
-                  scope === 'tournament' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Is Tournament
-              </button>
-              <button
-                onClick={() => {
-                  cricketAudio.playClick();
-                  setScope('all');
-                }}
-                className={`py-2 rounded-lg text-[11px] font-black cursor-pointer ${
-                  scope === 'all' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Sab Tournaments
-              </button>
+              {(['tournament', 'all'] as const).map((sc) => (
+                <button
+                  key={sc}
+                  onClick={() => {
+                    cricketAudio.playClick();
+                    setScope(sc);
+                  }}
+                  className={`py-2 rounded-lg text-[11px] font-black cursor-pointer ${
+                    scope === sc ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {sc === 'tournament' ? 'This Tournament' : 'All Tournaments'}
+                </button>
+              ))}
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {PARTNERSHIP_TIERS.slice()
-                .reverse()
-                .map((t) => (
-                  <span
-                    key={t.label}
-                    className="px-2 py-0.5 rounded-full text-[9px] font-black"
-                    style={{ background: t.color, color: t.text }}
-                  >
-                    {t.min}+ {t.label.replace(' CLUB', '')}
+            <div className="flex items-center justify-between px-1 text-[10px] text-slate-500">
+              <span>
+                {result.pairs.length} pairs · {result.matchesUsed} matches
+              </span>
+              <span className="flex items-center gap-2">
+                {PARTNERSHIP_TIERS.slice().reverse().slice(0, 4).reverse().map((t) => (
+                  <span key={t.label} className="flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
+                    {t.min}+
                   </span>
                 ))}
+              </span>
             </div>
 
             {result.matchesWithoutPartnerInfo > 0 && (
@@ -317,14 +332,16 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Player ka naam dhoondo"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white placeholder:text-slate-600 outline-none focus:border-emerald-500"
+                placeholder="Search player"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white placeholder:text-slate-600 outline-none focus:border-amber-500"
               />
             </div>
 
             <div className="max-h-[62vh] overflow-y-auto space-y-2 pr-0.5">
               {list.map(({ p, rank }) => {
                 const t = tierFor(p.runs);
+                const tot = Math.max(1, p.aRuns + p.bRuns);
+                const first = (n: string) => (n || '').split(' ')[0];
                 return (
                   <button
                     key={p.key}
@@ -332,32 +349,49 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
                       cricketAudio.playClick();
                       setPicked(p.key);
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-slate-900 border text-left cursor-pointer hover:brightness-125"
-                    style={{
-                      borderColor: t ? t.color : '#1e293b',
-                      borderLeftWidth: 5,
-                      background: t ? `linear-gradient(90deg, ${t.color}2e, #0f172a 70%)` : undefined,
-                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-left cursor-pointer hover:bg-slate-900"
+                    style={t ? { borderColor: `${t.color}77`, background: `linear-gradient(90deg, ${t.color}22, #0f172a 65%)` } : undefined}
                   >
-                    <span className="w-6 text-center text-lg font-black text-amber-400">{rank}</span>
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
+                        rank === 1 ? 'bg-amber-400 text-slate-950' : rank === 2 ? 'bg-slate-300 text-slate-950' : rank === 3 ? 'bg-orange-700 text-white' : 'text-slate-500'
+                      }`}
+                    >
+                      {rank}
+                    </span>
+                    <span className="flex -space-x-2 shrink-0">
+                      <Ph src={avatars.get(p.aId)} name={p.aName} />
+                      <Ph src={avatars.get(p.bId)} name={p.bName} />
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-black text-white truncate">
-                        {p.aName} + {p.bName}
+                      <span className="block text-[13px] font-black text-white leading-tight truncate">{p.aName}</span>
+                      <span className="block text-[13px] font-black text-white leading-tight truncate">
+                        <span className="text-slate-500 font-bold">+ </span>
+                        {p.bName}
                       </span>
-                      <span className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] text-slate-400">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-400">
+                        <span>
                           {p.stands} partnership{p.stands > 1 ? 's' : ''}
                         </span>
+                        <span>· Best {p.best}</span>
                         {t && (
                           <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black" style={{ background: t.color, color: t.text }}>
                             {t.label}
                           </span>
                         )}
                       </span>
+                      <span className="flex h-1.5 rounded-full overflow-hidden bg-slate-800 mt-1.5">
+                        <span className="bg-amber-400" style={{ width: `${(p.aRuns / tot) * 100}%` }} />
+                        <span className="bg-amber-700" style={{ width: `${(p.bRuns / tot) * 100}%` }} />
+                      </span>
+                      <span className="flex justify-between text-[9.5px] text-slate-500 mt-0.5">
+                        <span>{first(p.aName)} {p.aRuns}</span>
+                        <span>{first(p.bName)} {p.bRuns}</span>
+                      </span>
                     </span>
                     <span className="text-right shrink-0">
-                      <span className="block text-2xl font-black leading-none text-amber-200">{p.runs}</span>
-                      <span className="block text-[9px] font-bold text-slate-400 mt-0.5">TOTAL RUNS</span>
+                      <span className="block text-2xl font-black leading-none text-amber-300 font-mono">{p.runs}</span>
+                      <span className="block text-[9px] font-bold text-slate-500 mt-1">RUNS</span>
                     </span>
                   </button>
                 );
@@ -368,6 +402,7 @@ export const PartnershipModal: React.FC<PartnershipModalProps> = ({ isOpen, onCl
                 </div>
               )}
             </div>
+            <p className="text-[10px] text-slate-500 text-center">Tap a pair to open its poster.</p>
           </>
         )}
 
