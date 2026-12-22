@@ -119,6 +119,7 @@ interface MatchesListViewProps {
   currentMatch: Match | null;
   teams: Team[];
   loggedInPlayer?: Player | null;
+  allPlayers?: { id: string; avatar?: string }[];
   onSelectMatch: (match: Match) => void;
   onOpenCreateMatch: () => void;
   onOpenMatchSquad: (match: Match) => void;
@@ -140,6 +141,7 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
   matches,
   teams,
   loggedInPlayer,
+  allPlayers,
   onSelectMatch,
   onOpenCreateMatch,
   onOpenScorecard,
@@ -922,6 +924,7 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
           isOpen={true}
           onClose={() => setShareMatch(null)}
           match={shareMatch}
+          allPlayers={allPlayers}
         />
       )}
     </div>
