@@ -1257,8 +1257,12 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <div className="w-6 h-6 rounded-full bg-slate-800 text-slate-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
-                        {idx + 1}
+                      <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 overflow-hidden">
+                        {(allGlobalPlayers.find((g) => g.id === p.id)?.avatar || p.avatar) ? (
+                          <img src={allGlobalPlayers.find((g) => g.id === p.id)?.avatar || p.avatar} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          idx + 1
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1403,8 +1407,8 @@ export const CreateMatchModal: React.FC<CreateMatchModalProps> = ({
                         onClick={() => handleAddExistingPlayer(gp)}
                       >
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-emerald-800/80 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs">
-                            {gp.name.charAt(0).toUpperCase()}
+                          <div className="w-8 h-8 rounded-full bg-emerald-800/80 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs overflow-hidden">
+                            {gp.avatar ? <img src={gp.avatar} alt="" className="w-full h-full object-cover" /> : gp.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
                             <p className="text-xs font-bold text-white">{gp.name}</p>
