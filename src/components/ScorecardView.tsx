@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Match, Innings, BallOutcome } from '../types/cricket';
 import { calculateMatchMVP } from '../utils/mvp';
-import { Printer, Award, Sparkles, HelpCircle, Copy, Check } from 'lucide-react';
+import { Printer, Award, Sparkles, HelpCircle, Copy, Check, Share2 } from 'lucide-react';
+import { cricketAudio } from '../utils/audio';
 import { PointsSystemModal } from './PointsSystemModal';
 
 interface ScorecardViewProps {
@@ -46,6 +47,230 @@ const Photo: React.FC<{ src?: string; label: string; color: string; size?: numbe
   );
 };
 
+// ---- Match poster (canvas, built on the phone; only photos stored as data URLs are drawn) ----
+const loadImg = (src?: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    if (!src || !src.startsWith('data:')) return resolve(null);
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+
+const circleImg = (ctx: CanvasRenderingContext2D, im: HTMLImageElement, cx: number, cy: number, r: number) => {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const sc = Math.max((2 * r) / im.width, (2 * r) / im.height);
+  const w = im.width * sc;
+  const h = im.height * sc;
+  ctx.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+};
+
+const shareCanvas = async (canvas: HTMLCanvasElement, fileName: string, title: string) => {
+  const blob: Blob = await new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/png')
+  );
+  const file = new File([blob], fileName, { type: 'image/png' });
+  const nav: any = navigator;
+  if (nav.canShare && nav.canShare({ files: [file] })) {
+    await nav.share({ files: [file], title });
+  } else {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+};
+
+interface PosterPerson { name: string; line: string; team?: string; avatar?: string; color: string }
+interface PosterTeam { name: string; color: string; logo?: string; scores: string[]; overs: string }
+
+async function buildScorecardPoster(o: {
+  tournament: string;
+  where: string;
+  teams: PosterTeam[];
+  result: string;
+  toss: string;
+  pom: PosterPerson | null;
+  bat: PosterPerson | null;
+  bowl: PosterPerson | null;
+}): Promise<HTMLCanvasElement> {
+  const [l0, l1, pomI, batI, bowlI] = await Promise.all([
+    loadImg(o.teams[0]?.logo),
+    loadImg(o.teams[1]?.logo),
+    loadImg(o.pom?.avatar),
+    loadImg(o.bat?.avatar),
+    loadImg(o.bowl?.avatar),
+  ]);
+  const W = 1080;
+  const H = 1350;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  const fit = (t: string, maxW: number) => {
+    if (ctx.measureText(t).width <= maxW) return t;
+    let d = t;
+    while (d.length > 3 && ctx.measureText(d + '…').width > maxW) d = d.slice(0, -1);
+    return d.trim() + '…';
+  };
+  const initials = (n: string) => (n || '?').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
+  const disc = (im: HTMLImageElement | null, label: string, cx: number, cy: number, r: number, ring: string) => {
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    if (im) circleImg(ctx, im, cx, cy, r);
+    else {
+      ctx.fillStyle = '#fff';
+      ctx.font = `900 ${Math.round(r * 0.7)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(initials(label), cx, cy + r * 0.25);
+    }
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = Math.max(5, r * 0.07);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  };
+
+  // background, glow, frame
+  ctx.fillStyle = '#04060b';
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W / 2, 0, 30, W / 2, 0, 820);
+  glow.addColorStop(0, 'rgba(245,158,11,0.28)');
+  glow.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, 900);
+  ctx.strokeStyle = 'rgba(245,158,11,0.55)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(22, 22, W - 44, H - 44);
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+
+  // header
+  ctx.textAlign = 'center';
+  ctx.save();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '900 24px sans-serif';
+  ctx.letterSpacing = '6px';
+  ctx.fillText('AMRITSAR ROOFTOP CRICKET LEAGUE', W / 2, 106);
+  ctx.restore();
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '900 46px sans-serif';
+  ctx.fillText(fit((o.tournament || '').toUpperCase(), W - 160), W / 2, 170);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 24px sans-serif';
+  ctx.fillText(fit(o.where, W - 160), W / 2, 212);
+
+  // teams
+  const xs = [270, 810];
+  const ims = [l0, l1];
+  o.teams.slice(0, 2).forEach((t, i) => {
+    disc(ims[i], t.name, xs[i], 360, 100, t.color);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 34px sans-serif';
+    ctx.fillText(fit(t.name, 420), xs[i], 506);
+    ctx.fillStyle = t.color;
+    t.scores.slice(0, 2).forEach((sc, k) => {
+      ctx.font = `900 ${t.scores.length > 1 ? 52 : 76}px monospace`;
+      ctx.fillText(sc, xs[i], 580 + k * 62);
+    });
+    if (t.overs) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 26px sans-serif';
+      ctx.fillText(t.overs, xs[i], 622);
+    }
+  });
+  ctx.fillStyle = '#475569';
+  ctx.font = '900 40px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('VS', W / 2, 380);
+
+  // result
+  if (o.result) {
+    ctx.font = '900 32px sans-serif';
+    const txt = fit(o.result, W - 200);
+    const w = ctx.measureText(txt).width + 80;
+    ctx.fillStyle = 'rgba(6,78,59,0.75)';
+    ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, 670, w, 70, 35); ctx.fill();
+    ctx.strokeStyle = 'rgba(16,185,129,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, 670, w, 70, 35); ctx.stroke();
+    ctx.fillStyle = '#6ee7b7';
+    ctx.fillText(txt, W / 2, 715);
+  }
+  if (o.toss) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 24px sans-serif';
+    ctx.fillText(fit(o.toss, W - 160), W / 2, 780);
+  }
+
+  // player of the match
+  let y = 820;
+  if (o.pom) {
+    ctx.fillStyle = 'rgba(120,53,15,0.45)';
+    ctx.beginPath(); ctx.roundRect(60, y, W - 120, 170, 32); ctx.fill();
+    ctx.strokeStyle = 'rgba(245,158,11,0.6)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(60, y, W - 120, 170, 32); ctx.stroke();
+    disc(pomI, o.pom.name, 190, y + 85, 60, o.pom.color);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 22px sans-serif';
+    ctx.fillText('PLAYER OF THE MATCH', 290, y + 52);
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 44px sans-serif';
+    ctx.fillText(fit(o.pom.name, 700), 290, y + 104);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 26px sans-serif';
+    ctx.fillText(fit([o.pom.team, o.pom.line].filter(Boolean).join('  ·  '), 700), 290, y + 142);
+    y += 195;
+  }
+
+  // top scorer / best bowler
+  const cards: [string, PosterPerson | null, HTMLImageElement | null][] = [
+    ['TOP SCORER', o.bat, batI],
+    ['BEST BOWLER', o.bowl, bowlI],
+  ];
+  cards.forEach(([label, pr, im], i) => {
+    if (!pr) return;
+    const x0 = 60 + i * 490;
+    ctx.fillStyle = 'rgba(15,23,42,0.85)';
+    ctx.beginPath(); ctx.roundRect(x0, y, 470, 160, 28); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x0, y, 470, 160, 28); ctx.stroke();
+    disc(im, pr.name, x0 + 80, y + 80, 50, pr.color);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '900 20px sans-serif';
+    ctx.fillText(label, x0 + 150, y + 50);
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 32px sans-serif';
+    ctx.fillText(fit(pr.name, 305), x0 + 150, y + 92);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 36px monospace';
+    ctx.fillText(pr.line, x0 + 150, y + 134);
+  });
+
+  // footer
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(245,158,11,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(300, H - 150); ctx.lineTo(W - 300, H - 150); ctx.stroke();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '900 28px sans-serif';
+  ctx.fillText('@amritsarrooftopcricket', W / 2, H - 100);
+  ctx.fillStyle = '#64748b';
+  ctx.font = '700 20px sans-serif';
+  ctx.fillText('ARCL ROOFTOP LEAGUE  ·  OFFICIAL SCORECARD', W / 2, H - 66);
+  return c;
+}
+
 export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, allPlayers }) => {
   const m: any = match;
   const [activeInningsTab, setActiveInningsTab] = useState<TabNo>(1);
@@ -53,6 +278,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
   const [selectedBallDetail, setSelectedBallDetail] = useState<BallOutcome | null>(null);
   const [showMvpRules, setShowMvpRules] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [posterBusy, setPosterBusy] = useState(false);
 
   const teamA: any = m?.teamA || { id: 'team-a', name: 'Team A', shortName: 'TMA', color: '#10b981', players: [] };
   const teamB: any = m?.teamB || { id: 'team-b', name: 'Team B', shortName: 'TMB', color: '#f59e0b', players: [] };
@@ -276,7 +502,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
         if (isLive) {
           const need = target - (Number(inn2.totalRuns) || 0);
           const ballsLeft = Math.max(0, (Number(m?.totalOvers) || 0) * 6 - ((inn2.oversCompleted || 0) * 6 + (inn2.ballsInCurrentOver || 0)));
-          if (need > 0) return `${team.name} ko ${need} run chahiye ${ballsLeft} gend me`;
+          if (need > 0) return `${team.name} need ${need} runs in ${ballsLeft} balls`;
         }
         return `Target: ${target}`;
       }
@@ -289,12 +515,12 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
       const target = theirs - sumTeam(team, 3) + 1;
       if (isLive) {
         const need = theirs - mine + 1;
-        return need > 0 ? `${team.name} ko jeetne ke liye ${need} run chahiye` : `Target: ${target}`;
+        return need > 0 ? `${team.name} need ${need} runs to win` : `Target: ${target}`;
       }
       return `Target: ${target}`;
     }
     const diff = mine - theirs;
-    return diff >= 0 ? `${team.name} ki lead ${diff} run` : `${team.name} ${-diff} run peeche`;
+    return diff >= 0 ? `${team.name} lead by ${diff}` : `${team.name} trail by ${-diff}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeInningsTab, m, isLive, isTest, followOn]);
 
@@ -378,7 +604,50 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy karo:', summaryText());
+      window.prompt('Copy this summary:', summaryText());
+    }
+  };
+
+  const sharePoster = async () => {
+    try {
+      setPosterBusy(true);
+      cricketAudio.playClick();
+      const tm = (t: any, col: string): PosterTeam => {
+        const sc = teamScores(t);
+        return {
+          name: t.name,
+          color: col,
+          logo: t.logoUrl,
+          scores: sc.map((x) => `${x.inn.totalRuns}/${x.inn.totalWickets}`),
+          overs: sc.length === 1 ? `(${ovText(sc[0].inn)} ov)` : '',
+        };
+      };
+      const canvas = await buildScorecardPoster({
+        tournament: m?.tournamentName || 'ARCL Rooftop Cricket League',
+        where: [m?.venue, m?.date].filter(Boolean).join('  ·  '),
+        teams: [tm(teamA, colorA), tm(teamB, colorB)],
+        result: matchLine || m?.result?.summary || '',
+        toss: tossTeam ? `Toss: ${tossTeam.name} chose to ${m?.tossDecision === 'bat' ? 'bat' : 'bowl'}` : '',
+        pom: pom ? { name: pom.playerName, line: pomLine, team: pom.teamName, avatar: avatarMap.get(pom.playerId), color: pomTeamColor } : null,
+        bat: topBat
+          ? { name: topBat.playerName, line: `${topBat.runs} (${topBat.balls})`, avatar: avatarMap.get(topBat.playerId), color: colorOf(teamOfPlayer(topBat.playerId, topBat.tab)) }
+          : null,
+        bowl: topBowl
+          ? {
+              name: topBowl.playerName,
+              line: `${topBowl.wickets}/${topBowl.runs}`,
+              avatar: avatarMap.get(topBowl.playerId),
+              color: colorOf(teamOfPlayer(topBowl.playerId, topBowl.tab).id === teamA.id ? teamB : teamA),
+            }
+          : null,
+      });
+      await shareCanvas(canvas, `ARCL_${teamA.name}_vs_${teamB.name}.png`.replace(/\s+/g, '_'), `${teamA.name} vs ${teamB.name}`);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') {
+        alert('Poster share nahi ho paya. Dobara try karo.');
+      }
+    } finally {
+      setPosterBusy(false);
     }
   };
 
@@ -479,6 +748,14 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
           {isLive ? '● Live' : 'Official Match Centre'} · {m?.tournamentName || 'ARCL Rooftop Cricket League'}
         </span>
         <div className="sc-noprint flex items-center gap-2 flex-none">
+          <button
+            onClick={sharePoster}
+            disabled={posterBusy}
+            className="px-3 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 text-xs font-black flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>{posterBusy ? 'Wait...' : 'Poster'}</span>
+          </button>
           <button
             onClick={copySummary}
             className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
@@ -651,8 +928,8 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
               (wd {extrasBreak.wd}, nb {extrasBreak.nb}, b {extrasBreak.b}, lb {extrasBreak.lb})
               {boundaryStat.runs > 0 && (
                 <div className="mt-0.5">
-                  <span className="font-black text-slate-200">Boundaries:</span> {boundaryStat.f} chauke, {boundaryStat.x} chhakke ·{' '}
-                  {boundaryStat.runs} run ({boundaryStat.pct}% score)
+                  <span className="font-black text-slate-200">Boundaries:</span> {boundaryStat.f} fours, {boundaryStat.x} sixes ·{' '}
+                  {boundaryStat.runs} runs ({boundaryStat.pct}%)
                 </div>
               )}
               {didNotBat.length > 0 && (
@@ -730,7 +1007,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
             Partnerships · {currentTabBattingTeam.name}
           </div>
           {stands.length === 0 ? (
-            <p className="p-4 text-center text-slate-500 italic text-xs">Abhi koi partnership nahi.</p>
+            <p className="p-4 text-center text-slate-500 italic text-xs">No partnership yet.</p>
           ) : (
             stands.map((s, i) => {
               const extra = Math.max(0, s.runs - s.r[0] - s.r[1]);
@@ -770,7 +1047,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
             <span className="text-[10px] text-slate-500">runs · 🔴 wicket</span>
           </div>
           {oversData.length === 0 ? (
-            <p className="p-4 text-center text-slate-500 italic text-xs">Abhi koi over nahi hua.</p>
+            <p className="p-4 text-center text-slate-500 italic text-xs">No over yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <div className="flex items-end gap-1.5 px-3 pt-8 pb-1" style={{ height: 150, minWidth: oversData.length * 26 + 24 }}>
