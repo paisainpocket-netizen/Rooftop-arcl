@@ -615,8 +615,8 @@ export const MatchSquadModal: React.FC<MatchSquadModalProps> = ({
                   className="p-2.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-emerald-800 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs shrink-0">
-                      {gp.name.charAt(0).toUpperCase()}
+                    <div className="w-9 h-9 rounded-full bg-emerald-800 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs shrink-0 overflow-hidden">
+                      {gp.avatar ? <img src={gp.avatar} alt="" className="w-full h-full object-cover" /> : gp.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-black text-white truncate">{gp.name}</p>
@@ -709,8 +709,8 @@ export const MatchSquadModal: React.FC<MatchSquadModalProps> = ({
                         onClick={() => handleAddExistingPlayerByProfile(gp)}
                       >
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-emerald-800/80 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs">
-                            {gp.name.charAt(0).toUpperCase()}
+                          <div className="w-8 h-8 rounded-full bg-emerald-800/80 border border-emerald-600 flex items-center justify-center font-bold text-white text-xs overflow-hidden">
+                            {gp.avatar ? <img src={gp.avatar} alt="" className="w-full h-full object-cover" /> : gp.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
                             <p className="text-xs font-bold text-white">{gp.name}</p>
