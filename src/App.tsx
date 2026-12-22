@@ -2048,6 +2048,7 @@ export default function App() {
           }`}>
             <ScorecardView
               match={selectedScorecardMatch || currentMatch}
+              allPlayers={players}
               onClose={() => {
                 setIsScorecardModalOpen(false);
                 setSelectedScorecardMatch(null);
@@ -2061,6 +2062,7 @@ export default function App() {
         <ShareMatchCard
           isOpen={isShareCardOpen}
           match={currentMatch}
+          allPlayers={players}
           onClose={() => setIsShareCardOpen(false)}
         />
       )}
