@@ -208,10 +208,10 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
 
   const handleTakeScoringClick = async () => {
     if (isTakingScoring) return;
-    const who = scorerLock?.deviceId === 'free' ? '' : ` ${scorerLock?.holderName || 'doosre'} ke phone par`;
+    const who = scorerLock?.deviceId === 'free' ? '' : `${scorerLock?.holderName ? scorerLock.holderName + "'s phone" : 'another device'}`;
     if (
       scorerLock?.deviceId !== 'free' &&
-      !window.confirm(`Scoring abhi${who} chal rahi hai. Kya aap scoring yahan lena chahte ho? Doosre phone par scoring band ho jayegi.`)
+      !window.confirm(`Scoring is active on ${who}. Take over on this device? Scoring will stop on the other device.`)
     ) {
       return;
     }
@@ -232,7 +232,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
   };
 
   const handleReleaseScoring = () => {
-    if (!window.confirm('Scoring doosre ko dene ke liye free kar dein? Aapke phone par scoring band ho jayegi.')) return;
+    if (!window.confirm('Release scoring? Another scorer can then take over. Scoring will stop on this device.')) return;
     onUpdateMatch({
       ...match,
       scorerLock: { deviceId: 'free', holderName: '', takenAt: Date.now() },
@@ -1614,8 +1614,8 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
         <div className="p-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-amber-200">
             🔒 {scorerLock?.deviceId === 'free'
-              ? 'Scoring free hai. Scoring karne ke liye yahan le lo.'
-              : `Scoring abhi ${scorerLock?.holderName || 'doosre'} ke phone par chal rahi hai.`}
+              ? 'Scoring is available. Tap Take Scoring to continue.'
+              : `Scoring is active on ${scorerLock?.holderName ? scorerLock.holderName + "'s phone" : 'another device'}.`}
           </span>
           <button
             type="button"
@@ -1623,7 +1623,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
             disabled={isTakingScoring}
             className="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-60"
           >
-            {isTakingScoring ? 'Latest la raha hoon...' : 'Scoring yahan lo'}
+            {isTakingScoring ? 'Syncing…' : 'Take Scoring'}
           </button>
         </div>
       )}
@@ -1634,7 +1634,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
             onClick={handleReleaseScoring}
             className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold cursor-pointer"
           >
-            🔓 Doosre ko do
+            🔓 Release Scoring
           </button>
         </div>
       )}
@@ -2260,7 +2260,33 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
           </div>
 
           {/* 4. KEYPAD */}
-          {canScore ? (
+          {canScore && isMatchFinished ? (
+            <div
+              className={`p-4 rounded-3xl border shadow-xl space-y-3 ${
+                isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+              }`}
+            >
+              <div className="text-center">
+                <div className="text-sm font-black text-emerald-400">Match finished</div>
+                <div className="text-[11px] text-slate-400">Scoring is closed. You can still fix the last ball.</div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={handleUndoLastBall}
+                  disabled={(currentInnings.balls.length === 0 && currentInningsNum <= 1) || isUndoingRef.current}
+                  className="h-12 rounded-2xl bg-gradient-to-b from-orange-500/80 to-amber-600/80 text-white font-bold text-sm flex items-center justify-center disabled:opacity-50"
+                >
+                  Undo last ball
+                </button>
+                <button
+                  onClick={() => setCentreTab('scorecard')}
+                  className="h-12 rounded-2xl bg-slate-800 border border-slate-700 text-slate-100 font-bold text-sm flex items-center justify-center"
+                >
+                  View Scorecard
+                </button>
+              </div>
+            </div>
+          ) : canScore ? (
             <div
               className={`p-3 sm:p-4 rounded-3xl border shadow-2xl space-y-2.5 ${
                 isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
@@ -4133,7 +4159,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
                     } as Match;
                     onUpdateMatch(updated);
                     cricketAudio.playClick('Scorer permission revoked');
-                    setDelegateSuccessMsg(iHoldScorerLock ? 'Scorer permission revoked. You now have exclusive scoring control.' : 'Scorer permission revoked. Ab "Scoring yahan lo" dabao.');
+                    setDelegateSuccessMsg(iHoldScorerLock ? 'Scorer permission revoked. You now have exclusive scoring control.' : 'Scorer permission revoked. Tap Take Scoring to resume.');
                     setTimeout(() => {
                       setDelegateSuccessMsg(null);
                     }, 2500);

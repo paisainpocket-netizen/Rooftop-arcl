@@ -2815,6 +2815,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
           championName={
             (teams || []).find((tm) => tm?.id && selectedTournament.teamStatuses?.[tm.id] === 'champion')?.name
           }
+          avatars={avatars}
         />
       )}
       {isPartnershipOpen && selectedTournament && (
@@ -2835,6 +2836,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
           stats={tournamentPlayerStats}
           tournamentName={selectedTournament.name}
           season={selectedTournament.season}
+          avatars={avatars}
         />
       )}
       {isCompareOpen && selectedTournament && (
