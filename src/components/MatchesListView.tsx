@@ -645,19 +645,37 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
 
                     const renderRow = (team, scoreInfo, isBatting) => {
                       const teamInns = isTestMatch ? allInnings.filter((i) => i.teamId === team.id) : [];
+                      const hasWinner = isCompleted && !!m.result?.winnerTeamId;
+                      const isWinner = hasWinner && m.result?.winnerTeamId === team.id;
+                      const isLoser = hasWinner && !isWinner;
+                      const lg = team.logoUrl && (team.logoUrl.startsWith('data:') || team.logoUrl.startsWith('http')) ? team.logoUrl : '';
+                      const ringCls = team.id === m.teamA.id ? 'border-emerald-500/70' : 'border-cyan-500/70';
                       return (
                         <div
-                          className={`flex items-center justify-between gap-2 text-xs ${
-                            isBatting ? 'font-black text-amber-300' : 'font-bold text-slate-200'
+                          className={`flex items-center justify-between gap-2 text-[13px] ${
+                            isWinner
+                              ? 'font-black text-emerald-300'
+                              : isLoser
+                              ? 'font-bold text-slate-400'
+                              : isBatting
+                              ? 'font-black text-amber-300'
+                              : 'font-bold text-slate-200'
                           }`}
                         >
-                          <span className="flex items-center gap-1.5 min-w-0 truncate">
+                          <span className="flex items-center gap-2 min-w-0 truncate">
                             <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                team.id === m.teamA.id ? 'bg-emerald-400' : 'bg-cyan-400'
-                              } ${isBatting ? 'animate-pulse' : ''}`}
-                            />
+                              className={`w-6 h-6 rounded-full shrink-0 overflow-hidden border bg-slate-800 flex items-center justify-center text-[9px] font-black text-slate-200 ${ringCls} ${
+                                isBatting ? 'animate-pulse' : ''
+                              }`}
+                            >
+                              {lg ? (
+                                <img src={lg} alt="" loading="lazy" className="w-full h-full object-cover" />
+                              ) : (
+                                (team.shortName || team.name || '?').slice(0, 2).toUpperCase()
+                              )}
+                            </span>
                             <span className="truncate">{team.name}</span>
+                            {isWinner && <span className="shrink-0">🏆</span>}
                             {isBatting && <span className="text-[8px] text-amber-500 shrink-0">●</span>}
                           </span>
 
@@ -706,10 +724,14 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
                       </span>
                     ) : isLive ? (
                       <span className="font-mono font-bold text-emerald-400 shrink-0">CRR {crr}</span>
-                    ) : isCompleted && m.result ? (
-                      <span className="font-bold text-emerald-400 truncate shrink-0">🏆 {m.result.summary}</span>
                     ) : null}
                   </div>
+
+                  {isCompleted && m.result?.summary && (
+                    <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/50 text-center text-[11px] font-black text-emerald-300 leading-snug">
+                      🏆 {m.result.summary}
+                    </div>
+                  )}
 
                   {isCompleted && m.result?.isTie && canUserDelete && onUpdateMatchResult && (
                     <button
@@ -725,49 +747,66 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
                     </button>
                   )}
 
-                  {isCompleted && m.result?.playerOfTheMatch && (
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-amber-300 pt-1">
-                      <span>⭐</span>
-                      <span className="text-slate-400">POTM:</span>
-                      <span className="truncate">{m.result.playerOfTheMatch.playerName}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          cricketAudio.playClick();
-                          setMomMatch(m);
-                        }}
-                        className="ml-auto shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[10px] font-black hover:bg-amber-500/25 transition"
-                      >
-                        <Share2 className="w-3 h-3" />
-                        <span>MoM Poster</span>
-                      </button>
-                    </div>
-                  )}
+                  {isCompleted && m.result?.playerOfTheMatch && (() => {
+                    const pm = m.result.playerOfTheMatch;
+                    const av = allPlayers?.find((g) => g.id === pm.playerId)?.avatar;
+                    const okAv = av && (av.startsWith('data:') || av.startsWith('http')) ? av : '';
+                    return (
+                      <div className="flex items-center gap-2 pt-1.5 text-[11px] font-bold">
+                        <span className="w-6 h-6 rounded-full overflow-hidden shrink-0 border border-amber-500/60 bg-slate-800 flex items-center justify-center text-[9px] font-black text-amber-300">
+                          {okAv ? (
+                            <img src={okAv} alt="" loading="lazy" className="w-full h-full object-cover" />
+                          ) : (
+                            (pm.playerName || '?').slice(0, 1).toUpperCase()
+                          )}
+                        </span>
+                        <span className="text-slate-400">POTM</span>
+                        <span className="truncate text-amber-300">{pm.playerName}</span>
+                      </div>
+                    );
+                  })()}
 
-                  {isCompleted && (m.innings1?.balls?.length || 0) + (m.innings2?.balls?.length || 0) > 0 && (
-                    <div className="flex items-center gap-1.5 pt-1.5">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          cricketAudio.playClick();
-                          setPosterMatch({ match: m, mode: 'graph' });
-                        }}
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-blue-500/15 border border-blue-500/40 text-blue-200 text-[10px] font-black hover:bg-blue-500/25 transition"
-                      >
-                        <span>📈</span>
-                        <span>Run Graph</span>
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          cricketAudio.playClick();
-                          setPosterMatch({ match: m, mode: 'card' });
-                        }}
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-200 text-[10px] font-black hover:bg-orange-500/25 transition"
-                      >
-                        <span>🧾</span>
-                        <span>Scorecard Poster</span>
-                      </button>
+                  {isCompleted && ((m.innings1?.balls?.length || 0) + (m.innings2?.balls?.length || 0) > 0 || m.result?.playerOfTheMatch) && (
+                    <div className="flex items-center gap-1.5 pt-2">
+                      {(m.innings1?.balls?.length || 0) + (m.innings2?.balls?.length || 0) > 0 && (
+                        <>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cricketAudio.playClick();
+                              setPosterMatch({ match: m, mode: 'graph' });
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-200 text-[10px] font-black hover:bg-slate-700 transition"
+                          >
+                            <span>📈</span>
+                            <span>Run Graph</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cricketAudio.playClick();
+                              setPosterMatch({ match: m, mode: 'card' });
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-200 text-[10px] font-black hover:bg-slate-700 transition"
+                          >
+                            <span>🧾</span>
+                            <span className="whitespace-nowrap">Score Poster</span>
+                          </button>
+                        </>
+                      )}
+                      {m.result?.playerOfTheMatch && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            cricketAudio.playClick();
+                            setMomMatch(m);
+                          }}
+                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-200 text-[10px] font-black hover:bg-slate-700 transition"
+                        >
+                          <span>⭐</span>
+                          <span>MoM Poster</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
