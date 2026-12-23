@@ -27,6 +27,7 @@ import { calculateMatchMVP, getRecommendedMOM, type PlayerMVPScore } from '../ut
 import { PointsSystemModal } from './PointsSystemModal';
 import { WagonWheelModal } from './WagonWheelModal';
 import { WagonWheelView } from './WagonWheelView';
+import { ScorecardView } from './ScorecardView';
 import confetti from 'canvas-confetti';
 import {
   Settings,
@@ -80,6 +81,7 @@ interface LiveMatchScorerProps {
   onOpenLoginModal?: () => void;
   onBackToFeed?: () => void;
   onTakeScoring?: () => Promise<boolean>;
+  onOpenPlayer?: (playerId: string) => void;
 }
 
 // Helper function for accurate ordinal text (1st, 2nd, 3rd, 4th)
@@ -104,6 +106,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
   onOpenLoginModal,
   onBackToFeed,
   onTakeScoring,
+  onOpenPlayer,
 }) => {
   const [centreTab, setCentreTab] = useState<'scoring' | 'scorecard' | 'wheel' | 'stats' | 'superstars' | 'balls' | 'squads'>(
     () => (match.status === 'completed' ? 'scorecard' : 'scoring')
@@ -2440,159 +2443,9 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
         </div>
       )}
 
-      {/* TAB 2: SCORECARD VIEW (Read-Only) */}
+      {/* TAB 2: SCORECARD VIEW (same new design as Matches > Scorecard; read-only) */}
       {centreTab === 'scorecard' && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {availableInningsList.map((innNum) => {
-              const inn = getDisplayInnings(innNum);
-              const teams = getTeamsForInningsNum(innNum);
-              const isSelected = viewInningsNum === innNum;
-              return (
-                <button
-                  key={innNum}
-                  type="button"
-                  onClick={() => setViewInningsNum(innNum)}
-                  className={`px-4 py-2 rounded-2xl border text-xs font-black transition cursor-pointer flex items-center gap-2 ${
-                    isSelected
-                      ? 'bg-emerald-600 text-white border-emerald-400 shadow-md shadow-emerald-600/30'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  <span>{formatInningsOrdinal(innNum, true)}</span>
-                  <span className="font-mono text-[10px] opacity-90">
-                    ({teams.battingTeam.shortName || teams.battingTeam.name.slice(0, 3)}: {inn.totalRuns}/{inn.totalWickets})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div>
-                <h3 className="text-base font-black text-white">{displayTeams.battingTeam.name}</h3>
-                <span className="text-[11px] text-slate-400 font-bold">
-                  {formatInningsOrdinal(viewInningsNum)}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="font-mono text-emerald-400 text-lg font-black block">
-                  {displayInnings.totalRuns}/{displayInnings.totalWickets}
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">
-                  {displayInnings.oversCompleted}.{displayInnings.ballsInCurrentOver} overs
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-slate-900 text-slate-400 uppercase text-[10px] font-sans border-b border-slate-800">
-                  <tr>
-                    <th className="p-2.5">Batsman</th>
-                    <th className="p-2.5">Dismissal</th>
-                    <th className="p-2.5 text-right">R</th>
-                    <th className="p-2.5 text-right">B</th>
-                    <th className="p-2.5 text-right">4s</th>
-                    <th className="p-2.5 text-right">6s</th>
-                    <th className="p-2.5 text-right">SR</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {Object.values(displayInnings.battingStats || {}).length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-4 text-center text-slate-500 italic">No batting data recorded.</td>
-                    </tr>
-                  ) : (
-                    Object.values(displayInnings.battingStats || {}).map((b) => (
-                      <tr key={b.playerId} className="hover:bg-slate-900/40">
-                        <td className="p-2.5 font-sans font-bold text-white">
-                          {b.playerName} {!b.isOut && <span className="text-amber-400">*</span>}
-                        </td>
-                        <td className="p-2.5 font-sans text-slate-400 text-[11px]">
-                          {b.isOut ? (
-                            <span className="text-rose-300 font-medium">{b.dismissalText || 'out'}</span>
-                          ) : (
-                            <span className="text-emerald-400 font-black">not out</span>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-right font-black text-white">{b.runs}</td>
-                        <td className="p-2.5 text-right text-slate-400">{b.balls}</td>
-                        <td className="p-2.5 text-right text-slate-300">{b.fours}</td>
-                        <td className="p-2.5 text-right text-purple-400 font-bold">{b.sixes}</td>
-                        <td className="p-2.5 text-right text-cyan-400 font-bold">{b.strikeRate}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex items-center justify-between text-xs font-mono p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300">
-              <span className="font-sans font-bold uppercase text-[10px] text-slate-400">Extras</span>
-              <span>
-                <strong className="text-amber-400 font-black">{displayInnings.extras?.total || 0}</strong>{' '}
-                <span className="text-slate-500 text-[10px]">
-                  (b {displayInnings.extras?.byes || 0}, lb {displayInnings.extras?.legByes || 0}, wd {displayInnings.extras?.wides || 0}, nb {displayInnings.extras?.noBalls || 0})
-                </span>
-              </span>
-            </div>
-
-            <div className="overflow-x-auto pt-2">
-              <span className="text-[11px] font-sans font-black uppercase text-slate-400 block mb-1">
-                Bowling Figures ({displayTeams.bowlingTeam.name})
-              </span>
-              <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-slate-900 text-slate-400 uppercase text-[10px] font-sans border-b border-slate-800">
-                  <tr>
-                    <th className="p-2.5">Bowler</th>
-                    <th className="p-2.5 text-right">O</th>
-                    <th className="p-2.5 text-right">M</th>
-                    <th className="p-2.5 text-right">R</th>
-                    <th className="p-2.5 text-right">W</th>
-                    <th className="p-2.5 text-right">Econ</th>
-                    <th className="p-2.5 text-right">0s</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {Object.values(displayInnings.bowlingStats || {}).length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-4 text-center text-slate-500 italic">No bowling data recorded.</td>
-                    </tr>
-                  ) : (
-                    Object.values(displayInnings.bowlingStats || {}).map((bw) => (
-                      <tr key={bw.playerId} className="hover:bg-slate-900/40">
-                        <td className="p-2.5 font-sans font-bold text-white">{bw.playerName}</td>
-                        <td className="p-2.5 text-right text-slate-300 font-bold">{bw.overs}.{bw.balls}</td>
-                        <td className="p-2.5 text-right text-slate-400">{bw.maidens}</td>
-                        <td className="p-2.5 text-right text-slate-200">{bw.runs}</td>
-                        <td className="p-2.5 text-right font-black text-emerald-400">{bw.wickets}</td>
-                        <td className="p-2.5 text-right text-cyan-400">{bw.economy}</td>
-                        <td className="p-2.5 text-right text-slate-400">{bw.dots}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {displayInnings.fallOfWickets && displayInnings.fallOfWickets.length > 0 && (
-              <div className="pt-2 border-t border-slate-800">
-                <span className="text-[11px] font-sans font-black uppercase text-slate-400 block mb-1">
-                  Fall of Wickets
-                </span>
-                <div className="flex flex-wrap gap-2 text-xs font-mono">
-                  {displayInnings.fallOfWickets.map((f, i) => (
-                    <span key={i} className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-slate-300">
-                      <strong className="text-white">{f.score}-{f.wicketNumber}</strong> ({f.playerName}, {f.over} ov)
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <ScorecardView match={match} allPlayers={allPlayers} onOpenPlayer={onOpenPlayer} />
       )}
 
       {/* TAB 3: SUPER STARS (MVP RANKINGS) */}
