@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Share2, Download } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 import { TournamentPlayerStat } from '../utils/tournamentStats';
@@ -13,9 +13,21 @@ interface TournamentAwardsModalProps {
   stats: TournamentPlayerStat[];
   tournamentName: string;
   season?: string;
+  // player photos (playerId -> data: URL). Already loaded by the app, nothing extra is read from Firebase.
+  avatars?: Map<string, string>;
 }
 
 const MIN_BALLS_FOR_SR = 20;
+const MIN_BALLS_FOR_ECON = 30;
+
+const loadImg = (src?: string): Promise<HTMLImageElement | null> =>
+  new Promise((res) => {
+    if (!src || !src.startsWith('data:')) return res(null);
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => res(null);
+    im.src = src;
+  });
 
 function pickAwards(stats: TournamentPlayerStat[]) {
   const list = stats || [];
@@ -30,10 +42,22 @@ function pickAwards(stats: TournamentPlayerStat[]) {
   const sr = [...list]
     .filter((p) => p.ballsFaced >= MIN_BALLS_FOR_SR && p.strikeRate > 0)
     .sort((a, b) => b.strikeRate - a.strikeRate || b.runs - a.runs)[0];
-  return { orange, purple, mvp, sixes, sr };
+  const econ = [...list]
+    .filter((p) => p.legalBallsBowled >= MIN_BALLS_FOR_ECON)
+    .sort((a, b) => a.economy - b.economy || b.wickets - a.wickets)[0];
+  const fifty = [...list]
+    .filter((p) => (p.fifties || 0) + (p.centuries || 0) > 0)
+    .sort((a, b) => (b.centuries || 0) - (a.centuries || 0) || (b.fifties || 0) - (a.fifties || 0) || b.runs - a.runs)[0];
+  const fours = [...list].filter((p) => (p.fours || 0) > 0).sort((a, b) => b.fours - a.fours || b.runs - a.runs)[0];
+  return { orange, purple, mvp, sixes, sr, econ, fifty, fours };
 }
 
-function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, season?: string): HTMLCanvasElement {
+function drawPoster(
+  stats: TournamentPlayerStat[],
+  tournamentName: string,
+  season: string | undefined,
+  photo: (id?: string) => HTMLImageElement | null
+): HTMLCanvasElement {
   const W = 1080;
   const H = 1350;
   const F = 'sans-serif';
@@ -41,7 +65,18 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
   canvas.width = W;
   canvas.height = H;
   const x = canvas.getContext('2d') as CanvasRenderingContext2D;
-  const { orange, purple, mvp, sixes, sr } = pickAwards(stats);
+  const { orange, purple, mvp, sixes, sr, econ, fifty, fours } = pickAwards(stats);
+  const circlePhoto = (im: HTMLImageElement, cx: number, cy: number, r: number) => {
+    x.save();
+    x.beginPath();
+    x.arc(cx, cy, r, 0, Math.PI * 2);
+    x.clip();
+    const sc = Math.max((2 * r) / im.width, (2 * r) / im.height);
+    const w = im.width * sc;
+    const h = im.height * sc;
+    x.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+    x.restore();
+  };
 
   const text = (t: string, px: number, py: number, font: string, col: string, al: CanvasTextAlign = 'center') => {
     x.font = font;
@@ -123,7 +158,7 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
     c1: string,
     c2: string
   ) => {
-    const h = 320;
+    const h = 300;
     const gcard = x.createLinearGradient(60, y, 1020, y + h);
     gcard.addColorStop(0, c1);
     gcard.addColorStop(1, c2);
@@ -154,30 +189,34 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
       text('Abhi koi nahi', 540, y + 190, `italic 800 52px ${F}`, 'rgba(255,255,255,.6)');
       return;
     }
-    // avatar with initial
+    // player photo (or initial)
     x.beginPath();
-    x.arc(180, y + 175, 72, 0, Math.PI * 2);
+    x.arc(180, y + 160, 68, 0, Math.PI * 2);
     x.fillStyle = 'rgba(0,0,0,.35)';
     x.fill();
+    const im = photo(p.playerId);
+    if (im) circlePhoto(im, 180, y + 160, 68);
+    else text((p.playerName || '?').charAt(0).toUpperCase(), 180, y + 188, `italic 900 80px ${F}`, '#fff');
+    x.beginPath();
+    x.arc(180, y + 160, 68, 0, Math.PI * 2);
     x.lineWidth = 6;
     x.strokeStyle = '#fff';
     x.stroke();
-    text((p.playerName || '?').charAt(0).toUpperCase(), 180, y + 205, `italic 900 84px ${F}`, '#fff');
 
-    fit((p.playerName || '').toUpperCase(), 280, y + 160, 440, 56, '900', '#fff', 'left');
-    fit((p.teamName || '').toUpperCase(), 280, y + 205, 440, 28, '700', 'rgba(255,255,255,.8)', 'left', '');
+    fit((p.playerName || '').toUpperCase(), 270, y + 150, 450, 54, '900', '#fff', 'left');
+    fit((p.teamName || '').toUpperCase(), 270, y + 195, 450, 28, '700', 'rgba(255,255,255,.8)', 'left', '');
 
-    text(value, 1000, y + 190, `italic 900 128px ${F}`, '#fff', 'right');
-    text(unit, 1000, y + 232, `800 26px ${F}`, 'rgba(255,255,255,.85)', 'right');
+    text(value, 1000, y + 178, `italic 900 118px ${F}`, '#fff', 'right');
+    text(unit, 1000, y + 218, `800 26px ${F}`, 'rgba(255,255,255,.85)', 'right');
 
     x.fillStyle = 'rgba(255,255,255,.25)';
-    x.fillRect(90, y + 262, 900, 2);
-    fit(sub, 540, y + 300, 880, 26, '700', 'rgba(255,255,255,.92)', 'center', '');
+    x.fillRect(90, y + 240, 900, 2);
+    fit(sub, 540, y + 279, 880, 26, '700', 'rgba(255,255,255,.92)', 'center', '');
   };
 
   const bestBowl = purple && purple.bestBowlingWickets > 0 ? `Best ${purple.bestBowlingWickets}/${purple.bestBowlingRuns}` : '';
   bigCard(
-    210,
+    195,
     'ORANGE CAP',
     orange,
     orange ? String(orange.runs) : '-',
@@ -189,7 +228,7 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
     '#c2410c'
   );
   bigCard(
-    560,
+    510,
     'PURPLE CAP',
     purple,
     purple ? String(purple.wickets) : '-',
@@ -209,11 +248,11 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
     value: string,
     unit: string,
     c1: string,
-    c2: string
+    c2: string,
+    y: number
   ) => {
-    const y = 910;
     const w = 300;
-    const h = 270;
+    const h = 225;
     const gm = x.createLinearGradient(cx, y, cx + w, y + h);
     gm.addColorStop(0, c1);
     gm.addColorStop(1, c2);
@@ -228,21 +267,48 @@ function drawPoster(stats: TournamentPlayerStat[], tournamentName: string, seaso
     x.strokeStyle = 'rgba(255,255,255,.3)';
     x.lineWidth = 2;
     x.stroke();
-    text(label, cx + w / 2, y + 48, `900 22px ${F}`, '#fff');
+    text(label, cx + w / 2, y + 34, `900 20px ${F}`, '#fff');
     if (!p) {
-      text('-', cx + w / 2, y + 150, `italic 900 80px ${F}`, 'rgba(255,255,255,.6)');
+      text('-', cx + w / 2, y + 140, `italic 900 70px ${F}`, 'rgba(255,255,255,.6)');
       return;
     }
-    text(value, cx + w / 2, y + 128, `italic 900 76px ${F}`, '#fff');
-    text(unit, cx + w / 2, y + 160, `700 18px ${F}`, 'rgba(255,255,255,.8)');
-    fit((p.playerName || '').toUpperCase(), cx + w / 2, y + 212, w - 30, 30, '900', '#fff');
-    fit((p.teamName || '').toUpperCase(), cx + w / 2, y + 245, w - 30, 18, '700', 'rgba(255,255,255,.75)', 'center', '');
+    // small round photo (or initial)
+    x.beginPath();
+    x.arc(cx + w / 2, y + 74, 30, 0, Math.PI * 2);
+    x.fillStyle = 'rgba(0,0,0,.35)';
+    x.fill();
+    const im = photo(p.playerId);
+    if (im) circlePhoto(im, cx + w / 2, y + 74, 30);
+    else text((p.playerName || '?').charAt(0).toUpperCase(), cx + w / 2, y + 88, `italic 900 36px ${F}`, '#fff');
+    x.beginPath();
+    x.arc(cx + w / 2, y + 74, 30, 0, Math.PI * 2);
+    x.lineWidth = 3;
+    x.strokeStyle = '#fff';
+    x.stroke();
+    text(value, cx + w / 2, y + 155, `italic 900 50px ${F}`, '#fff');
+    text(unit, cx + w / 2, y + 173, `700 15px ${F}`, 'rgba(255,255,255,.8)');
+    fit((p.playerName || '').toUpperCase(), cx + w / 2, y + 197, w - 30, 26, '900', '#fff');
+    fit((p.teamName || '').toUpperCase(), cx + w / 2, y + 216, w - 30, 15, '700', 'rgba(255,255,255,.75)', 'center', '');
   };
-  mini(60, 'MVP', mvp, mvp ? mvp.mvpPoints.toFixed(1) : '', 'POINTS', '#eab308', '#a16207');
-  mini(390, 'MOST SIXES', sixes, sixes ? String(sixes.sixes) : '', 'SIXES', '#2563eb', '#1e3a8a');
-  mini(720, 'BEST STRIKE RATE', sr, sr ? sr.strikeRate.toFixed(1) : '', `MIN ${MIN_BALLS_FOR_SR} BALLS`, '#0d9488', '#134e4a');
+  const R1 = 835;
+  const R2 = 1075;
+  mini(60, 'MVP', mvp, mvp ? mvp.mvpPoints.toFixed(1) : '', 'POINTS', '#eab308', '#a16207', R1);
+  mini(390, 'MOST SIXES', sixes, sixes ? String(sixes.sixes) : '', 'SIXES', '#2563eb', '#1e3a8a', R1);
+  mini(720, 'BEST STRIKE RATE', sr, sr ? sr.strikeRate.toFixed(1) : '', `MIN ${MIN_BALLS_FOR_SR} BALLS`, '#0d9488', '#134e4a', R1);
+  mini(60, 'BEST ECONOMY', econ, econ ? econ.economy.toFixed(2) : '', `MIN ${MIN_BALLS_FOR_ECON / 6} OVERS`, '#e11d48', '#881337', R2);
+  mini(
+    390,
+    '50s & 100s',
+    fifty,
+    fifty ? String((fifty.fifties || 0) + (fifty.centuries || 0)) : '',
+    fifty ? `${fifty.fifties || 0} FIFTIES  ·  ${fifty.centuries || 0} HUNDREDS` : '',
+    '#64748b',
+    '#1e293b',
+    R2
+  );
+  mini(720, 'MOST FOURS', fours, fours ? String(fours.fours) : '', 'FOURS', '#16a34a', '#14532d', R2);
 
-  text('ARCL AMRITSAR  ·  ROOFTOP CRICKET LEAGUE', W / 2, 1318, `700 20px ${F}`, 'rgba(255,255,255,.45)');
+  text('ARCL AMRITSAR  ·  ROOFTOP CRICKET LEAGUE', W / 2, 1326, `700 18px ${F}`, 'rgba(255,255,255,.45)');
   return canvas;
 }
 
@@ -252,17 +318,42 @@ export const TournamentAwardsModal: React.FC<TournamentAwardsModalProps> = ({
   stats,
   tournamentName,
   season,
+  avatars,
 }) => {
   const [busy, setBusy] = useState(false);
+  const [dataUrl, setDataUrl] = useState('');
 
-  const dataUrl = useMemo(() => {
-    if (!isOpen) return '';
-    try {
-      return drawPoster(stats, tournamentName, season).toDataURL('image/png');
-    } catch (e) {
-      return '';
-    }
-  }, [isOpen, stats, tournamentName, season]);
+  // draw once the winners' photos are loaded (photos come from data already on the phone)
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    (async () => {
+      let url = '';
+      try {
+        const a = pickAwards(stats);
+        const ids = Array.from(
+          new Set([a.orange, a.purple, a.mvp, a.sixes, a.sr, a.econ, a.fifty, a.fours].map((p) => p?.playerId).filter(Boolean) as string[])
+        );
+        const loaded: Record<string, HTMLImageElement | null> = {};
+        await Promise.all(
+          ids.map(async (id) => {
+            loaded[id] = await loadImg(avatars?.get(id));
+          })
+        );
+        url = drawPoster(stats, tournamentName, season, (id) => (id ? loaded[id] || null : null)).toDataURL('image/png');
+      } catch (e) {
+        try {
+          url = drawPoster(stats, tournamentName, season, () => null).toDataURL('image/png');
+        } catch (e2) {
+          url = '';
+        }
+      }
+      if (alive) setDataUrl(url);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, stats, tournamentName, season, avatars]);
 
   if (!isOpen) return null;
 
@@ -314,7 +405,7 @@ export const TournamentAwardsModal: React.FC<TournamentAwardsModalProps> = ({
         <div className="flex items-center justify-between px-1 text-white">
           <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400 block">Tournament Awards</span>
-            <span className="text-[10px] text-slate-500 truncate block">{tournamentName} · Orange Cap, Purple Cap, MVP</span>
+            <span className="text-[10px] text-slate-500 truncate block">{tournamentName} · Caps, MVP and more</span>
           </div>
           <button
             onClick={onClose}
