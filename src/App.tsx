@@ -326,6 +326,8 @@ export default function App() {
   const [targetTeamIdForPlayer, setTargetTeamIdForPlayer] = useState<string>('');
   const [isScorecardModalOpen, setIsScorecardModalOpen] = useState(false);
   const [isShareCardOpen, setIsShareCardOpen] = useState(false);
+  // Upcoming match opened by someone who is not its scorer: show the Match Day poster instead of a browser popup
+  const [fixturePreviewMatch, setFixturePreviewMatch] = useState<Match | null>(null);
   const [isShareAppOpen, setIsShareAppOpen] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
@@ -1308,7 +1310,7 @@ export default function App() {
       if (canManageFixture) {
         setMatchBeingDetailEdited(m);
       } else {
-        alert('This match has not started yet. Only the match creator or scorer can open or start it.');
+        setFixturePreviewMatch(m);
       }
       return;
     }
@@ -2071,6 +2073,15 @@ export default function App() {
           match={currentMatch}
           allPlayers={players}
           onClose={() => setIsShareCardOpen(false)}
+        />
+      )}
+
+      {fixturePreviewMatch && (
+        <ShareMatchCard
+          isOpen={true}
+          match={fixturePreviewMatch}
+          allPlayers={players}
+          onClose={() => setFixturePreviewMatch(null)}
         />
       )}
 
