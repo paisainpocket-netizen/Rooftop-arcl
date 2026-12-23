@@ -1418,6 +1418,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
     if (currentInningsNum === 1) {
       onUpdateMatch({
         ...match,
+        innings1: { ...match.innings1, isDeclared: true },
         currentInningsNumber: 2,
         targetRuns: !isTestMatch ? currentInnings.totalRuns + 1 : match.targetRuns,
         currentStrikerId: bowlingSquad[0]?.id || 'p1',
@@ -1429,6 +1430,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
       if (isTestMatch) {
         onUpdateMatch({
           ...match,
+          innings2: match.innings2 ? { ...match.innings2, isDeclared: true } : match.innings2,
           status: 'innings_break',
           awaitingFollowOnDecision: true,
           updatedAt: Date.now(),
@@ -1443,6 +1445,7 @@ export const LiveMatchScorer: React.FC<LiveMatchScorerProps> = ({
       const target4th = leaderTotal - chaserSoFar + 1;
       onUpdateMatch({
         ...match,
+        innings3: { ...match.innings3!, isDeclared: true },
         currentInningsNumber: 4,
         targetRuns: target4th,
         currentStrikerId: bowlingSquad[0]?.id || 'p1',
