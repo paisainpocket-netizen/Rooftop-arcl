@@ -10,10 +10,56 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
   <link rel="manifest" href="/manifest.json" />
+    <style>
+      /* Opening splash: shown once per visit, tap to skip, gone in ~1.5 s. No Firebase, no extra reads. */
+      #arcl-splash { position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: radial-gradient(circle at 50% 42%, #14224a 0, #070b1c 70%); font-family: "Segoe UI", Roboto, Arial, sans-serif;
+        transition: opacity .45s ease; }
+      #arcl-splash.out { opacity: 0; pointer-events: none; }
+      #arcl-splash img { width: 170px; height: 170px; object-fit: contain; border-radius: 28px; opacity: 0;
+        animation: sp-pop 1s cubic-bezier(.2,1.3,.3,1) both, sp-glow 2s ease-in-out infinite .6s; }
+      #arcl-splash .t { margin-top: 18px; color: #fbbf24; font-weight: 800; letter-spacing: 4px; font-size: 22px; animation: sp-fade .8s .4s both; }
+      #arcl-splash .s { margin-top: 20px; color: #94a3b8; font-size: 11px; letter-spacing: 3px; animation: sp-fade .8s .7s both; }
+      #arcl-splash .b { margin-top: 28px; width: 110px; height: 3px; border-radius: 9px; background: #1e293b; overflow: hidden; animation: sp-fade .5s .8s both; }
+      #arcl-splash .b i { display: block; height: 100%; width: 40%; background: #fbbf24; border-radius: 9px; animation: sp-run 1s ease-in-out infinite; }
+      @keyframes sp-pop { 0% { opacity: 0; transform: scale(.4) rotate(-12deg); } 100% { opacity: 1; transform: none; } }
+      @keyframes sp-glow { 0%,100% { filter: drop-shadow(0 0 6px rgba(251,191,36,.35)); } 50% { filter: drop-shadow(0 0 22px rgba(251,191,36,.65)); } }
+      @keyframes sp-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      @keyframes sp-run { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+    </style>
   </head>
   <body>
+    <div id="arcl-splash">
+      <img id="arcl-splash-logo" alt="" style="display:none" />
+      <div class="s">ROOFTOP CRICKET LEAGUE</div>
+      <div class="b"><i></i></div>
+    </div>
     <div id="root"></div>
+    <script>
+      (function () {
+        var sp = document.getElementById("arcl-splash");
+        if (!sp) return;
+        var seen = false;
+        try { seen = sessionStorage.getItem("arcl_splash") === "1"; sessionStorage.setItem("arcl_splash", "1"); } catch (e) {}
+        function kill() { if (!sp || !sp.parentNode) return; sp.classList.add("out"); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 500); }
+        if (seen) { sp.parentNode.removeChild(sp); return; }
+        sp.addEventListener("click", kill);
+        // use the app's own icon from manifest.json (largest one); if anything fails the text-only splash is shown
+        try {
+          fetch("/manifest.json").then(function (r) { return r.json(); }).then(function (mf) {
+            var ic = (mf.icons || []).slice().sort(function (a, b) { return parseInt(b.sizes || "0", 10) - parseInt(a.sizes || "0", 10); })[0];
+            if (!ic || !ic.src) return;
+            var im = document.getElementById("arcl-splash-logo");
+            im.onload = function () { im.style.display = "block"; };
+            im.src = ic.src;
+          }).catch(function () {});
+        } catch (e) {}
+        var t0 = Date.now(), done = false;
+        function finish() { if (done) return; done = true; setTimeout(kill, Math.max(0, 1500 - (Date.now() - t0))); }
+        if (document.readyState === "complete") finish(); else window.addEventListener("load", finish);
+        setTimeout(kill, 3500); // never stays longer than this
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
