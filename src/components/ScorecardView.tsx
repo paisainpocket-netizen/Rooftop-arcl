@@ -4,6 +4,7 @@ import { calculateMatchMVP } from '../utils/mvp';
 import { Printer, Award, Sparkles, HelpCircle, Copy, Check, Share2 } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 import { PointsSystemModal } from './PointsSystemModal';
+import { WagonWheelView } from './WagonWheelView';
 
 interface ScorecardViewProps {
   match: Match;
@@ -15,7 +16,7 @@ interface ScorecardViewProps {
 }
 
 type TabNo = 1 | 2 | 3 | 4;
-type SubTab = 'scorecard' | 'partnerships' | 'overs' | 'mvp' | 'balls';
+type SubTab = 'scorecard' | 'partnerships' | 'overs' | 'mvp' | 'balls' | 'wagon';
 
 const EMPTY_INN: any = {
   totalRuns: 0,
@@ -277,6 +278,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
   const m: any = match;
   const [activeInningsTab, setActiveInningsTab] = useState<TabNo>(1);
   const [selectedSubTab, setSelectedSubTab] = useState<SubTab>('scorecard');
+  const [wagonBatterId, setWagonBatterId] = useState<string>('');
   const [selectedBallDetail, setSelectedBallDetail] = useState<BallOutcome | null>(null);
   const [showMvpRules, setShowMvpRules] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -659,6 +661,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
     { id: 'overs', label: 'Overs' },
     { id: 'mvp', label: 'MVP' },
     { id: 'balls', label: 'Ball by Ball' },
+    { id: 'wagon', label: 'Wagon' },
   ];
 
   const maxOverRuns = Math.max(1, ...oversData.map((o) => o.runs));
@@ -866,12 +869,12 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
       </div>
 
       {/* Main tabs */}
-      <div className="sc-noprint flex items-center gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+      <div className="sc-noprint flex items-center gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 overflow-x-auto">
         {subTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setSelectedSubTab(t.id)}
-            className={`flex-1 py-2 rounded-xl text-[10.5px] sm:text-xs font-black transition cursor-pointer whitespace-nowrap ${
+            className={`flex-1 px-2.5 py-2 rounded-xl text-[10.5px] sm:text-xs font-black transition cursor-pointer whitespace-nowrap ${
               selectedSubTab === t.id
                 ? 'bg-emerald-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -883,7 +886,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
       </div>
 
       {/* Innings picker for the tabs that depend on an innings */}
-      {(selectedSubTab === 'scorecard' || selectedSubTab === 'partnerships' || selectedSubTab === 'overs' || selectedSubTab === 'balls') && InningsPicker}
+      {(selectedSubTab === 'scorecard' || selectedSubTab === 'partnerships' || selectedSubTab === 'overs' || selectedSubTab === 'balls' || selectedSubTab === 'wagon') && InningsPicker}
 
       {/* ---------------- SCORECARD ---------------- */}
       {selectedSubTab === 'scorecard' && (
@@ -969,9 +972,14 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
               )}
             </div>
             <div className="flex items-center justify-between px-3 py-2.5 bg-slate-900 border-t border-slate-800">
-              <span className="font-black text-xs text-white">TOTAL</span>
+              <span className="font-black text-xs text-white">
+                TOTAL
+                {cur.isDeclared && (
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-black align-middle">DECLARED</span>
+                )}
+              </span>
               <span className="font-mono font-black text-sm" style={{ color: currentColor }}>
-                {cur.totalRuns}/{cur.totalWickets} ({ovText(cur)}{!isTest && m?.totalOvers ? ` / ${m.totalOvers}` : ''} ov)
+                {cur.totalRuns}/{cur.totalWickets}{cur.isDeclared ? ' d' : ''} ({ovText(cur)}{!isTest && m?.totalOvers ? ` / ${m.totalOvers}` : ''} ov)
               </span>
             </div>
           </div>
@@ -1080,6 +1088,53 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ match, onClose, al
       )}
 
       {/* ---------------- OVERS ---------------- */}
+      {/* ---------------- WAGON WHEEL ---------------- */}
+      {selectedSubTab === 'wagon' && (() => {
+        const allBalls: any[] = Array.isArray(cur?.balls) ? cur.balls : [];
+        // only shots where a direction was recorded are drawn
+        const shots = allBalls.filter((b) => b && b.shotZone);
+        const batters = Object.values(cur?.battingStats || {}).filter((b: any) =>
+          shots.some((x) => x.strikerId === b.playerId)
+        ) as any[];
+        const chosen = batters.find((b) => b.playerId === wagonBatterId) ? wagonBatterId : '';
+        const chosenName = batters.find((b) => b.playerId === chosen)?.playerName;
+        return (
+          <div className="space-y-2">
+            {batters.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                <button
+                  onClick={() => setWagonBatterId('')}
+                  className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-black border ${
+                    !chosen ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  All batters
+                </button>
+                {batters.map((b: any) => (
+                  <button
+                    key={b.playerId}
+                    onClick={() => setWagonBatterId(b.playerId)}
+                    className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-black border ${
+                      chosen === b.playerId ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {b.playerName}
+                  </button>
+                ))}
+              </div>
+            )}
+            {shots.length === 0 ? (
+              <p className="p-4 text-center text-slate-500 italic text-xs rounded-2xl border border-slate-800 bg-slate-950">
+                No shot direction recorded yet.
+              </p>
+            ) : (
+              <WagonWheelView balls={shots} batterId={chosen || undefined} batterName={chosenName} isDarkMode={true} />
+            )}
+            <p className="text-[10px] text-slate-500 text-center">Only shots with a selected direction are shown.</p>
+          </div>
+        );
+      })()}
+
       {selectedSubTab === 'overs' && (
         <div className="rounded-2xl border border-slate-800 bg-slate-950 overflow-hidden">
           <div className="px-3 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
