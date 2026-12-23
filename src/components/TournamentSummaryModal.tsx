@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Share2, Download } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 import { Match } from '../types/cricket';
@@ -16,6 +16,8 @@ interface TournamentSummaryModalProps {
   tournamentName: string;
   season?: string;
   championName?: string;
+  // player photos (playerId -> data: URL), already on the phone; nothing extra is read from Firebase
+  avatars?: Map<string, string>;
 }
 
 const INNINGS_KEYS = ['innings1', 'innings2', 'innings3', 'innings4'];
@@ -54,8 +56,9 @@ function computeTotals(matches: Match[]) {
   return { teams: teamIds.size, matches: played, runs, wickets, fours, sixes, fifties, hundreds, highestTotal: String(highest) };
 }
 
-interface SummaryData{name:string;season?:string;format?:string;teams:number;matches:number;runs:number;wickets:number;fours:number;sixes:number;fifties:number;hundreds:number;highestTotal:string;orange?:{name:string;value:number};purple?:{name:string;value:number};champion?:string}
-function drawSummary(d:SummaryData):HTMLCanvasElement{
+interface SummaryData{name:string;season?:string;format?:string;teams:number;matches:number;runs:number;wickets:number;fours:number;sixes:number;fifties:number;hundreds:number;highestTotal:string;orange?:{name:string;value:number;id?:string};purple?:{name:string;value:number;id?:string};mvp?:{name:string;value:number;id?:string};topSixes?:{name:string;value:number;id?:string};champion?:string}
+const loadImg=(src?:string):Promise<HTMLImageElement|null>=>new Promise((res)=>{if(!src||!src.startsWith('data:'))return res(null);const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src});
+function drawSummary(d:SummaryData,photo:(id?:string)=>HTMLImageElement|null):HTMLCanvasElement{
   const W=1080,H=1350;const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d') as CanvasRenderingContext2D;
   const text=(t:string,px:number,py:number,f:string,col:string,al:CanvasTextAlign='center')=>{x.font=f;x.fillStyle=col;x.textAlign=al;x.fillText(t,px,py)};
   const fit=(t:string,px:number,py:number,mw:number,sp:number,w:string,col:string)=>{let s=sp;x.font=`${w} ${s}px sans-serif`;while(x.measureText(t).width>mw&&s>16){s-=2;x.font=`${w} ${s}px sans-serif`}text(t,px,py,`${w} ${s}px sans-serif`,col)};
@@ -84,11 +87,15 @@ function drawSummary(d:SummaryData):HTMLCanvasElement{
   const row=(py:number,items:[string,string,boolean][])=>{const n=items.length,gap=14,w=(940-gap*(n-1))/n;items.forEach((m,i)=>{const px=70+i*(w+gap);bar(px,py,w,100,m[2]?'rgba(251,191,36,.22)':'rgba(255,255,255,.07)',m[2]?'rgba(251,191,36,.8)':'rgba(255,255,255,.16)');text(m[1],px+w/2,py+56,'900 42px sans-serif',m[2]?'#fde68a':'#fff');text(m[0],px+w/2,py+86,'700 19px sans-serif',m[2]?'#fbbf24':'rgba(255,255,255,.62)')})};
   row(845,[['FOURS',String(d.fours),false],['SIXES',String(d.sixes),false],['FIFTIES',String(d.fifties),false],['HUNDREDS',String(d.hundreds),d.hundreds>0],['HIGHEST TOTAL',d.highestTotal,false]]);
   // caps
-  const cap=(px:number,label:string,p:{name:string;value:number}|undefined,unit:string,c1:string,c2:string)=>{bar(px,975,455,120,'rgba(255,255,255,.07)',c1);text(label,px+227,1010,'800 22px sans-serif',c1);if(p){fit(p.name.toUpperCase(),px+227,1058,400,36,'900','#fff');text(`${p.value} ${unit}`,px+227,1086,'800 24px sans-serif',c2)}else text('-',px+227,1065,'900 40px sans-serif','#fff')};
+  const face=(id:string|undefined,name:string,cx:number,cy:number,r:number)=>{x.beginPath();x.arc(cx,cy,r,0,7);x.fillStyle='rgba(0,0,0,.35)';x.fill();const im=photo(id);if(im){x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();const sc=Math.max(2*r/im.width,2*r/im.height);const w=im.width*sc,h=im.height*sc;x.drawImage(im,cx-w/2,cy-h/2,w,h);x.restore()}else text((name||'?').charAt(0).toUpperCase(),cx,cy+r*0.36,`900 ${Math.round(r*1.1)}px sans-serif`,'#fff');x.beginPath();x.arc(cx,cy,r,0,7);x.lineWidth=3;x.strokeStyle='#fff';x.stroke()};
+  const cap=(px:number,label:string,p:{name:string;value:number;id?:string}|undefined,unit:string,c1:string,c2:string)=>{bar(px,975,455,130,'rgba(255,255,255,.07)',c1);text(label,px+227,1008,'800 22px sans-serif',c1);if(p){face(p.id,p.name,px+72,1062,36);fit(p.name.toUpperCase(),px+272,1058,330,34,'900','#fff');text(`${p.value} ${unit}`,px+272,1092,'800 24px sans-serif',c2)}else text('-',px+227,1070,'900 40px sans-serif','#fff')};
+  const tile=(px:number,label:string,p:{name:string;value:number;id?:string}|undefined,unit:string,c1:string)=>{bar(px,1120,455,100,'rgba(255,255,255,.07)',c1);text(label,px+227,1146,'800 18px sans-serif',c1);if(p){face(p.id,p.name,px+62,1178,30);fit(p.name.toUpperCase(),px+262,1181,350,28,'900','#fff');text(`${p.value} ${unit}`,px+262,1208,'800 20px sans-serif','rgba(255,255,255,.8)')}else text('-',px+227,1190,'900 34px sans-serif','#fff')};
   cap(60,'ORANGE CAP',d.orange,'RUNS','#fb923c','#fdba74');
   cap(565,'PURPLE CAP',d.purple,'WICKETS','#a78bfa','#c4b5fd');
-  if(d.champion){bar(70,1130,940,110,gold,'rgba(0,0,0,0)');text('CHAMPIONS',W/2,1170,'800 24px sans-serif','#1a1203');fit(d.champion.toUpperCase(),W/2,1220,860,46,'900','#1a1203')}
-  text('ARCL AMRITSAR',W/2,1300,'700 22px sans-serif','rgba(255,255,255,.5)');
+  tile(60,'MVP',d.mvp,'POINTS','#fbbf24');
+  tile(565,'MOST SIXES',d.topSixes,'SIXES','#60a5fa');
+  if(d.champion){bar(70,1232,940,64,gold,'rgba(0,0,0,0)');fit('CHAMPIONS  ·  '+d.champion.toUpperCase(),W/2,1275,880,36,'900','#1a1203')}
+  text('ARCL AMRITSAR',W/2,1312,'700 18px sans-serif','rgba(255,255,255,.5)');
   return c;
 }
 
@@ -100,11 +107,16 @@ export const TournamentSummaryModal: React.FC<TournamentSummaryModalProps> = ({
   tournamentName,
   season,
   championName,
+  avatars,
 }) => {
   const [busy, setBusy] = useState(false);
+  const [dataUrl, setDataUrl] = useState('');
 
-  const dataUrl = useMemo(() => {
-    if (!isOpen) return '';
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    (async () => {
+    let url = '';
     try {
       const t = computeTotals(matches);
       const list = stats || [];
@@ -114,18 +126,37 @@ export const TournamentSummaryModal: React.FC<TournamentSummaryModalProps> = ({
       const purple = [...list]
         .filter((p) => p.legalBallsBowled > 0 && p.wickets > 0)
         .sort((a, b) => b.wickets - a.wickets || a.economy - b.economy)[0];
-      return drawSummary({
-        name: tournamentName,
-        season,
-        ...t,
-        orange: orange ? { name: orange.playerName, value: orange.runs } : undefined,
-        purple: purple ? { name: purple.playerName, value: purple.wickets } : undefined,
-        champion: championName,
-      }).toDataURL('image/png');
+      const mvp = [...list].filter((p) => p.mvpPoints > 0).sort((a, b) => b.mvpPoints - a.mvpPoints)[0];
+      const sixes = [...list].filter((p) => p.sixes > 0).sort((a, b) => b.sixes - a.sixes || b.runs - a.runs)[0];
+      const loaded: Record<string, HTMLImageElement | null> = {};
+      const ids = Array.from(new Set([orange, purple, mvp, sixes].map((p) => p?.playerId).filter(Boolean) as string[]));
+      await Promise.all(
+        ids.map(async (id) => {
+          loaded[id] = await loadImg(avatars?.get(id));
+        })
+      );
+      url = drawSummary(
+        {
+          name: tournamentName,
+          season,
+          ...t,
+          orange: orange ? { name: orange.playerName, value: orange.runs, id: orange.playerId } : undefined,
+          purple: purple ? { name: purple.playerName, value: purple.wickets, id: purple.playerId } : undefined,
+          mvp: mvp ? { name: mvp.playerName, value: Number(mvp.mvpPoints.toFixed(1)), id: mvp.playerId } : undefined,
+          topSixes: sixes ? { name: sixes.playerName, value: sixes.sixes, id: sixes.playerId } : undefined,
+          champion: championName,
+        },
+        (id) => (id ? loaded[id] || null : null)
+      ).toDataURL('image/png');
     } catch (e) {
-      return '';
+      url = '';
     }
-  }, [isOpen, matches, stats, tournamentName, season, championName]);
+    if (alive) setDataUrl(url);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, matches, stats, tournamentName, season, championName, avatars]);
 
   if (!isOpen) return null;
 
