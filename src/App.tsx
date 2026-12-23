@@ -1436,6 +1436,7 @@ export default function App() {
               onOpenLoginModal={() => setIsLoginModalOpen(true)}
               onBackToFeed={() => setIsScoringConsoleOpen(false)}
               onTakeScoring={handleTakeScoring}
+              onOpenPlayer={(id) => setInspectedPlayerId(id)}
             />
           ) : (
             <LiveFeedView
@@ -1449,6 +1450,7 @@ export default function App() {
               }}
               onOpenScoring={(m) => openMatchForScoring(m)}
               onNewMatch={() => setIsCreateMatchOpen(true)}
+              onSelectMatchesTab={() => setActiveTab('matches')}
               onOpenTournaments={() => setActiveTab('tournaments')}
               onOpenTournament={(tournamentId) => {
                 setViewTournamentId(tournamentId);
