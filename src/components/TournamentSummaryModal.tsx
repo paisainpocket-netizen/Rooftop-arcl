@@ -3,6 +3,7 @@ import { X, Share2, Download } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 import { Match } from '../types/cricket';
 import { TournamentPlayerStat } from '../utils/tournamentStats';
+import { capLabel, isSingh, drawBaaz, preloadBaaz } from '../utils/turbanUtil';
 
 // Tournament Summary poster: the whole season on one picture (teams, matches, runs, wickets,
 // boundaries, 50s / 100s, highest total, Orange / Purple Cap and the champion).
@@ -88,10 +89,10 @@ function drawSummary(d:SummaryData,photo:(id?:string)=>HTMLImageElement|null):HT
   row(845,[['FOURS',String(d.fours),false],['SIXES',String(d.sixes),false],['FIFTIES',String(d.fifties),false],['HUNDREDS',String(d.hundreds),d.hundreds>0],['HIGHEST TOTAL',d.highestTotal,false]]);
   // caps
   const face=(id:string|undefined,name:string,cx:number,cy:number,r:number)=>{x.beginPath();x.arc(cx,cy,r,0,7);x.fillStyle='rgba(0,0,0,.35)';x.fill();const im=photo(id);if(im){x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();const sc=Math.max(2*r/im.width,2*r/im.height);const w=im.width*sc,h=im.height*sc;x.drawImage(im,cx-w/2,cy-h/2,w,h);x.restore()}else text((name||'?').charAt(0).toUpperCase(),cx,cy+r*0.36,`900 ${Math.round(r*1.1)}px sans-serif`,'#fff');x.beginPath();x.arc(cx,cy,r,0,7);x.lineWidth=3;x.strokeStyle='#fff';x.stroke()};
-  const cap=(px:number,label:string,p:{name:string;value:number;id?:string}|undefined,unit:string,c1:string,c2:string)=>{bar(px,975,455,130,'rgba(255,255,255,.07)',c1);text(label,px+227,1008,'800 22px sans-serif',c1);if(p){face(p.id,p.name,px+72,1062,36);fit(p.name.toUpperCase(),px+272,1058,330,34,'900','#fff');text(`${p.value} ${unit}`,px+272,1092,'800 24px sans-serif',c2)}else text('-',px+227,1070,'900 40px sans-serif','#fff')};
+  const cap=(px:number,label:string,p:{name:string;value:number;id?:string}|undefined,unit:string,c1:string,c2:string)=>{bar(px,975,455,130,'rgba(255,255,255,.07)',c1);text(label,px+227,1008,'800 22px sans-serif',c1);if(p){if(isSingh(p.name)){x.font='800 22px sans-serif';drawBaaz(x,px+227-x.measureText(label).width/2-38,1002,56)}face(p.id,p.name,px+72,1062,36);fit(p.name.toUpperCase(),px+272,1058,330,34,'900','#fff');text(`${p.value} ${unit}`,px+272,1092,'800 24px sans-serif',c2)}else text('-',px+227,1070,'900 40px sans-serif','#fff')};
   const tile=(px:number,label:string,p:{name:string;value:number;id?:string}|undefined,unit:string,c1:string)=>{bar(px,1120,455,100,'rgba(255,255,255,.07)',c1);text(label,px+227,1146,'800 18px sans-serif',c1);if(p){face(p.id,p.name,px+62,1178,30);fit(p.name.toUpperCase(),px+262,1181,350,28,'900','#fff');text(`${p.value} ${unit}`,px+262,1208,'800 20px sans-serif','rgba(255,255,255,.8)')}else text('-',px+227,1190,'900 34px sans-serif','#fff')};
-  cap(60,'ORANGE CAP',d.orange,'RUNS','#fb923c','#fdba74');
-  cap(565,'PURPLE CAP',d.purple,'WICKETS','#a78bfa','#c4b5fd');
+  cap(60,capLabel('ORANGE',d.orange?.name),d.orange,'RUNS','#fb923c','#fdba74');
+  cap(565,capLabel('PURPLE',d.purple?.name),d.purple,'WICKETS','#a78bfa','#c4b5fd');
   tile(60,'MVP',d.mvp,'POINTS','#fbbf24');
   tile(565,'MOST SIXES',d.topSixes,'SIXES','#60a5fa');
   if(d.champion){bar(70,1232,940,64,gold,'rgba(0,0,0,0)');fit('CHAMPIONS  ·  '+d.champion.toUpperCase(),W/2,1275,880,36,'900','#1a1203')}
@@ -118,6 +119,7 @@ export const TournamentSummaryModal: React.FC<TournamentSummaryModalProps> = ({
     (async () => {
     let url = '';
     try {
+      await preloadBaaz();
       const t = computeTotals(matches);
       const list = stats || [];
       const orange = [...list]

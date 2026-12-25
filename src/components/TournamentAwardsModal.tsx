@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Share2, Download } from 'lucide-react';
 import { cricketAudio } from '../utils/audio';
 import { TournamentPlayerStat } from '../utils/tournamentStats';
+import { capLabel, isSingh, drawBaaz, preloadBaaz } from '../utils/turbanUtil';
 
 // Orange Cap / Purple Cap / MVP poster for one tournament.
 // Uses only the stats the tournament screen already computed, so it reads
@@ -178,12 +179,15 @@ function drawPoster(
     x.lineWidth = 2;
     x.stroke();
 
-    // label tag
+    // label tag (with the baaz emblem sitting on its left end for Singh winners)
+    const turban = !!p && isSingh(p.playerName);
+    const tagX = turban ? 150 : 90;
     x.fillStyle = 'rgba(255,255,255,.95)';
     x.beginPath();
-    x.roundRect(90, y + 28, 250, 44, 22);
+    x.roundRect(tagX, y + 28, 250, 44, 22);
     x.fill();
-    text(label, 215, y + 59, `900 24px ${F}`, c2);
+    text(label, tagX + 125, y + 59, `900 24px ${F}`, c2);
+    if (turban) drawBaaz(x, 124, y + 52, 88);
 
     if (!p) {
       text('Abhi koi nahi', 540, y + 190, `italic 800 52px ${F}`, 'rgba(255,255,255,.6)');
@@ -217,7 +221,7 @@ function drawPoster(
   const bestBowl = purple && purple.bestBowlingWickets > 0 ? `Best ${purple.bestBowlingWickets}/${purple.bestBowlingRuns}` : '';
   bigCard(
     195,
-    'ORANGE CAP',
+    capLabel('ORANGE', orange?.playerName),
     orange,
     orange ? String(orange.runs) : '-',
     'RUNS',
@@ -229,7 +233,7 @@ function drawPoster(
   );
   bigCard(
     510,
-    'PURPLE CAP',
+    capLabel('PURPLE', purple?.playerName),
     purple,
     purple ? String(purple.wickets) : '-',
     'WICKETS',
@@ -330,6 +334,7 @@ export const TournamentAwardsModal: React.FC<TournamentAwardsModalProps> = ({
     (async () => {
       let url = '';
       try {
+        await preloadBaaz();
         const a = pickAwards(stats);
         const ids = Array.from(
           new Set([a.orange, a.purple, a.mvp, a.sixes, a.sr, a.econ, a.fifty, a.fours].map((p) => p?.playerId).filter(Boolean) as string[])

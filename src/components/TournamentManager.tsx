@@ -13,6 +13,7 @@ import { TournamentAwardsModal } from './TournamentAwardsModal';
 import { BatterVsBowlerModal } from './BatterVsBowlerModal';
 import { PartnershipModal } from './PartnershipModal';
 import { TournamentSummaryModal } from './TournamentSummaryModal';
+import { capLabel } from '../utils/turbanUtil';
 import { calculateTournamentStats, TournamentPlayerStat, bestBowlingLabel } from '../utils/tournamentStats';
 
 type StatsTab = 'points' | 'mvp' | 'runs' | 'wickets' | 'fielding' | 'boundaries' | 'dots' | 'ballsFaced' | 'bestSR' | 'bestEcon' | 'fifties';
@@ -2164,7 +2165,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 emptyLabel="No batting data recorded yet."
                 rows={mostRunsList}
                 avatars={avatars}
-                shareMeta={sm('ORANGE CAP · MOST RUNS')}
+                shareMeta={sm(capLabel('ORANGE', mostRunsList[0]?.playerName) + ' · MOST RUNS')}
                 mainValue={(p) => p.runs}
                 columns={[
                   { header: 'Runs', render: (p) => <span className="text-amber-400 font-black">{p.runs}</span> },
@@ -2183,7 +2184,7 @@ export const TournamentManager: React.FC<TournamentManagerProps> = ({
                 emptyLabel="No bowling data recorded yet."
                 rows={mostWicketsList}
                 avatars={avatars}
-                shareMeta={sm('PURPLE CAP · MOST WICKETS')}
+                shareMeta={sm(capLabel('PURPLE', mostWicketsList[0]?.playerName) + ' · MOST WICKETS')}
                 mainValue={(p) => p.wickets}
                 columns={[
                   { header: 'Wkts', render: (p) => <span className="text-amber-400 font-black">{p.wickets}</span> },
